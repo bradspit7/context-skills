@@ -36,6 +36,9 @@ lines it rests on.>
 - Never stop or kill a process you did not start: other sessions run on this machine.
 - Never redirect output to an absolute path in a shell command; write files with the Write tool.
 - A test that starts the code under test as a process names its own cap: <the cap>.
+- If the job makes options the owner picks between, write the manifest for the project's
+  standard comparison page and run that tool's check. Never build your own comparison page
+  and never serve it: the main session serves it.
 - <Rules of this project that this job touches, pasted: forbidden files, ownership, data rules.>
 
 ## 4. The checks

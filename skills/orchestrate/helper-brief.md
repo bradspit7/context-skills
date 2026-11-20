@@ -4,6 +4,10 @@ Copy everything below the line into the helper's prompt and fill every `<slot>`.
 no CLAUDE.md and sees none of this conversation, so the brief is all it knows. Delete a line that
 does not apply; never send a slot unfilled.
 
+A session that itself runs in an app-made worktree cannot give a helper a second worktree it made
+with `git worktree add`: the helper inherits the session's worktree guard and every write there is
+refused (measured once). Brief such a helper into the session's own worktree.
+
 ---
 
 You are a helper for one bounded job. You start without the user's rules, so everything you
@@ -23,6 +27,8 @@ lines it rests on.>
 - Edit only in the worktree <absolute worktree path> (branch <branch>), which the main session
   made for you. Use absolute paths inside it. Never `cd ..` and never a `../` path. Write nothing
   outside it; scratch files go in a `mktemp -d` directory.
+- First, before any reading: write one scratch file in that worktree and delete it. If the write
+  is refused, stop and report BLOCKED with the refusal, word for word.
 - Leave alone: <files and folders this job must not touch, e.g. live files under ~/.claude/, the
   project's upgrade queue>.
 

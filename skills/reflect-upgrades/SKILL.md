@@ -3,7 +3,7 @@ name: reflect-upgrades
 description: Use after substantial work or a real finding to decide where each lesson should act - reuse an existing tool, fix the code, add a check the project already runs, a shared guard, a path rule, a skill step or a note - and to build one per session, early (never at a wrap). Fires on "did we learn anything that would help build or upgrade our tools", "reflect on upgrades", "/reflect-upgrades", at every update-context wrap, or proactively when a session produced durable learnings. A lesson stays in its own project unless it is a platform trap, a verified second bite, a fix to a shared artifact, or catastrophic-if-wrong.
 ---
 
-<!-- canonical: ~/.claude/skills/reflect-upgrades/SKILL.md · version: 2026-11-12.2 -->
+<!-- canonical: ~/.claude/skills/reflect-upgrades/SKILL.md · version: 2026-11-19.1 -->
 <!-- Version-stamped so cross-estate reconciliations diff against a stamp, not archaeology.
      Bump the date-tag on any substantive edit; a fork adds its own provenance line here. -->
 
@@ -227,7 +227,9 @@ A build started at the wrap is one the owner waits for, however it runs.
    a full list move the last entry down to `UPGRADE-NEXT.md`: the entry moved down is never the one being
    built. The queue entry is what carries the lesson if the build never lands.
 3. **Hand it to a fresh small-context helper in the background** that builds the check in its own
-   worktree **outside the project root**, made by hand from the local HEAD:
+   worktree **outside the project root**, made by hand from the local HEAD (a session that itself
+   runs in an app-made worktree builds in that worktree instead: its helper inherits the session's
+   worktree guard, so every write in a second worktree the session made is refused; measured once):
    `git worktree add ../<repo>-<topic> -b build/<topic> <local HEAD sha>`, then the Agent tool with
    `run_in_background: true` and an agent type that has a shell and **no isolation flag**. A lean build
    agent that loads no instruction files is much cheaper to start, if you define one; it then knows only

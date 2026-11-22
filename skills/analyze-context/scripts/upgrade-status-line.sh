@@ -4,7 +4,7 @@
 # anyone asking. Prints NOTHING when there is nothing to report. Read-only (file reads + git
 # log). Always exits 0.
 #
-# Up to three lines under one '== UPGRADES ==' header:
+# Up to four lines under one '== UPGRADES ==' header:
 #   pending inbox:   DOCKET-INBOX-*.md filings sitting at this project's root -- count, the
 #                    oldest and its age in days (date from the FILENAME; mtime only when the
 #                    name carries no date), up to 5 names oldest-first, then 'and N more'.
@@ -22,6 +22,12 @@
 #                    'Upgrade:' ABOVE a Co-Authored-By paragraph, where the trailer parser
 #                    never looks. A commit that changed ONLY test files is not listed; one
 #                    line counts and names those, so none is dropped silently.
+#   docket high rows not yet weighed for the list:
+#                    each id in HANDOFF.md's <!-- HIGH-ROWS --> ... <!-- /HIGH-ROWS --> pair that no
+#                    '- **Source:**' bullet in UPGRADE-QUEUE.md, UPGRADE-NEXT.md or UPGRADE-NOTES.md
+#                    names, as G#<id> not followed by a digit. The list refills from UPGRADE-NEXT.md
+#                    only, so a high row nobody offered was never weighed (2026-11-22: six of six).
+#                    No pair, or every id weighed, prints nothing; a missing list file names nothing.
 #
 # These are STATE lines, never FINDINGs: nothing printed here may start with FINDING, because
 # currency-check.sh counts '^FINDING' lines to block synthesis. A git failure prints
@@ -273,10 +279,58 @@ if [ "$IN_GIT" = 1 ] && git -C "$TOP" rev-parse -q --verify 'HEAD^{commit}' >/de
   rm -f "$ERRF" 2>/dev/null
 fi
 
-if [ "${#OUT[@]}" -gt 0 ] || [ "${#RECENT[@]}" -gt 0 ]; then
+# ---- (d) docket high rows not yet weighed for the build list ---------------------------------
+# The ids between HANDOFF.md's first <!-- HIGH-ROWS --> and the next <!-- /HIGH-ROWS --> (one line
+# or several), in list order, each once. A row is weighed once a '- **Source:**' bullet in one of
+# the three lists names it; the next byte must not be a digit, so G#12 does not weigh G#1. Printed
+# after every other line, so it can never be read as the 'upgrade queue:' line.
+HIGH=()
+if [ -f "$TOP/HANDOFF.md" ]; then
+  HLISTS=()
+  for f in UPGRADE-QUEUE.md UPGRADE-NEXT.md UPGRADE-NOTES.md; do
+    [ -f "$TOP/$f" ] && HLISTS+=("$TOP/$f")
+  done
+  UNW=$(awk -v op='<!-- HIGH-ROWS -->' -v cl='<!-- /HIGH-ROWS -->' '
+    function weighed(id,   s, k, nx) {
+      s = src
+      while ((k = index(s, id)) > 0) {
+        nx = substr(s, k + length(id), 1)
+        if (nx !~ /[0-9]/) return 1
+        s = substr(s, k + length(id))
+      }
+      return 0
+    }
+    FILENAME == ARGV[1] {
+      if (done) next
+      l = $0; sub(/\r$/, "", l)
+      if (!on) { i = index(l, op); if (!i) next; l = substr(l, i + length(op)); on = 1 }
+      j = index(l, cl)
+      if (j) { span = span substr(l, 1, j - 1); done = 1 } else span = span l "\n"
+      next
+    }
+    { l = $0; sub(/\r$/, "", l); if (l ~ /^[ \t]*- \*\*Source:\*\*/) src = src l "\n" }
+    END {
+      if (!done) exit
+      while (match(span, /G#[0-9]+/)) {
+        id = substr(span, RSTART, RLENGTH); span = substr(span, RSTART + RLENGTH)
+        if (id in seen) continue
+        seen[id] = 1
+        if (!weighed(id)) out = out (out == "" ? "" : ", ") id
+      }
+      printf "%s", out
+    }' "$TOP/HANDOFF.md" ${HLISTS[@]+"${HLISTS[@]}"} 2>/dev/null)
+  ARC=$?
+  if [ "$ARC" -ne 0 ]; then
+    HIGH=("docket high rows: could not check: awk exited $ARC reading HANDOFF.md and the UPGRADE lists")
+  elif [ -n "$UNW" ]; then
+    HIGH=("docket high rows not yet weighed for the list: $UNW -- weigh each against the rule now (reflect-upgrades Step 5)")
+  fi
+fi
+
+if [ "${#OUT[@]}" -gt 0 ] || [ "${#RECENT[@]}" -gt 0 ] || [ "${#HIGH[@]}" -gt 0 ]; then
   echo
   echo "== UPGRADES =="
-  for l in ${OUT[@]+"${OUT[@]}"} ${RECENT[@]+"${RECENT[@]}"}; do printf '%s\n' "$l"; done
+  for l in ${OUT[@]+"${OUT[@]}"} ${RECENT[@]+"${RECENT[@]}"} ${HIGH[@]+"${HIGH[@]}"}; do printf '%s\n' "$l"; done
   # The skill default for anything that is not a FINDING is to move on, so the section says itself
   # where it belongs (the deploy-parity helper does the same).
   echo "(state lines, not FINDINGs -- carry them into the briefing / handoff; a pending inbox or a could-not-check is an open item)"

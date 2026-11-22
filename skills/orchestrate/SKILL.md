@@ -40,8 +40,11 @@ more held 97% of what handing out saves, and handing out a job under 5 calls cos
   `python ~/.claude/skills/reflect-upgrades/scripts/land-build.py <worktree> --subject "<subject>" --pre-verify "<lint command>" --verify "<verify loop>"`,
   adding `--no-item "<why>"` for work outside the upgrade queue; its pre-verify runs the lints
   in the helper's worktree and refuses before main changes.
-- **One line to the user per finished piece**, after the check: what changed, and its commit.
-  Nothing while it runs, unless they ask.
+- **One plain line to the user at each change**, so they never have to ask "eta?": at the start,
+  what runs and how long ("quick tier, about 50 minutes"); at each phase change (a helper returned,
+  a landing or tier started or finished, a reviewer returned; a finished piece after its check, with
+  what changed and its commit); and once a stated length has passed, what it still waits on and
+  the new estimate. No line while a wait is unchanged: never minute-by-minute.
 
 ## The prompt contract (every dispatch, no exceptions)
 

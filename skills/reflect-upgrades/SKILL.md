@@ -194,7 +194,9 @@ A build started at the wrap is one the owner waits for, however it runs.
 - **At session start:** when the briefing's `UPGRADES` line shows entries in `UPGRADE-QUEUE.md`,
   take its **first** entry and **check it against the rule (Step 3) right before building**. If it fails,
   move it to `UPGRADE-NOTES.md` with the reason and take the next. An empty `UPGRADE-QUEUE.md` with entries
-  in `UPGRADE-NEXT.md` moves the top one up, then takes it through the same check. Commit any move with a
+  in `UPGRADE-NEXT.md` moves the top one up, then takes it through the same check. Rows named on the
+  `docket high rows not yet weighed` line are weighed first, before the top of `UPGRADE-NEXT.md` moves up,
+  and each ends queued or noted with its id in the `Source:` bullet. Commit any move with a
   pathspec before any helper starts. **No candidate means no build.** The builder has no duty to stay busy.
   Start the one that passes right after the briefing, in the background, and go on with the owner's
   request. **When that entry carries a `- **Partial:** <patch> at <base>` bullet** (an earlier helper's
@@ -214,7 +216,8 @@ A build started at the wrap is one the owner waits for, however it runs.
 - **Room on the list:** when `UPGRADE-QUEUE.md` holds fewer than about 10, move the top of `UPGRADE-NEXT.md`
   up. A docket row comes on only if it passes the rule (central: from `## Open — pick up here` in
   `roadmap.md`), its `- **Source:**` naming the row id; the row stays in the docket until the build that
-  lands it closes it.
+  lands it closes it. Rows named on the `docket high rows not yet weighed` line are weighed first, before the top
+  of `UPGRADE-NEXT.md` moves up, and each ends queued or noted with its id in the `Source:` bullet.
 - **A small correction may not need a helper at all:** a misleading line can be fixed in passing, with no
   helper and no review.
 

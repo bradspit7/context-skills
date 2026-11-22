@@ -11,10 +11,38 @@
 #      markdown BODY lines are untouched (a hard break legitimately ends in two spaces).
 #   2. Lists MEMORY.md index lines over 200 chars (line number + length). REPORT-ONLY:
 #      trimming is a judgment MOVE (verify the detail lives in the topic file first).
-#   3. With [mirror_dir]: copies *.md into the mirror (never *.md.bak), then verifies
-#      byte parity. A mirror-only *.md (in the mirror, not in live) is classified when
-#      <memory_dir>/.restored-from names the commit the mirror was last copied INTO live
-#      from (a restore step writes it; a dotfile, so it is never mirrored or indexed):
+#   3. With [mirror_dir]: syncs *.md (never *.md.bak) between live and the mirror, then
+#      verifies byte parity. <memory_dir>/.restored-from names the commit the mirror was
+#      last copied INTO live from (a restore step writes it; a dotfile, so it is never
+#      mirrored or indexed). A live-only note is copied into the mirror (SYNCED). A note
+#      both sides hold with different bytes is compared with its BASE, the last point both
+#      sides were known equal (incident 2026-11-13, 40b8f48: a build changed a mirror note,
+#      no bootstrap copied it into live, and a blind live -> mirror copy put the older note
+#      back). The base is the note's last sync when <memory_dir>/.sync-base holds a line
+#      for it under the current restore commit, else its blob at the restore commit:
+#        only live changed     -- copied live -> mirror (SYNCED);
+#        only the mirror changed -- copied mirror -> live (TO-LIVE): live is written;
+#        both changed, or there is no base -- BOTH left as is, named on a CONFLICT line
+#                         with a command that shows both (never a PARITY-FAIL);
+#        not a plain file there, or it cannot be compared -- both left as is (UNKNOWN).
+#      After the parity check, .sync-base (a dotfile, never mirrored) is rewritten ONCE, with
+#      "<restore sha> TAB <note> TAB <git hash-object --no-filters of its bytes>" for every
+#      note found equal live and in the mirror, whether this run copied it or it was equal
+#      already. A CONFLICT resolved by hand leaves both sides equal; judged later from the
+#      older base, a new edit reads CONFLICT and an edit back to that base reads unchanged,
+#      so the other side's text is copied over it. The ids come from ONE git hash-object
+#      --stdin-paths call over the mirror's copies, taken before the parity check compares
+#      them, so a note that changes in between is not recorded. A note left as CONFLICT or
+#      UNKNOWN, or not in parity (a failed copy), keeps its earlier line; a note live no
+#      longer holds, and any line under another restore sha, is dropped. A re-run after the
+#      wrap writes memory again therefore judges each note from the last point both sides
+#      held the same bytes. A line under another restore sha is ignored on reading too, and
+#      bootstrap deletes .sync-base whenever it restores live memory (a restore at the SAME
+#      commit would otherwise leave records from before it). A record that cannot be
+#      written is named on one WARN line, and the earlier record is left as it was.
+#      No usable stamp (the reasons below): copied live -> mirror as before, plus one
+#      NOT-RUN line saying the direction check did not run and why; nothing is recorded.
+#      A mirror-only *.md (in the mirror, not in live) is classified against the same commit:
 #        deleted live  -- present at that commit with the SAME bytes, so live received it and
 #                         it is gone there: REMOVED from the mirror, named with its recovery
 #                         command (git show <sha>:<path>);
@@ -25,7 +53,9 @@
 #      No stamp, a stamp that is not a full commit id, a commit the mirror's repository
 #      does not have, or no git: the STRAY report, unchanged, plus one line saying why the
 #      check did not run. Only a classified deletion is ever removed.
-# Always exits 0. Writes ONLY inside <memory_dir> (pass 1) and [mirror_dir] (pass 3).
+# Always exits 0: the wrap reads the lines (CONFLICT, PARITY-FAIL), not the exit code.
+# Writes ONLY inside <memory_dir> (pass 1, and pass 3's TO-LIVE copies and .sync-base) and
+# [mirror_dir] (pass 3).
 
 set -u
 
@@ -127,35 +157,207 @@ restore_point() {
   RSHA="$s"
 }
 
-# One mirror-only file, against the restore commit. Removes it ONLY when that commit holds
-# it with the same bytes; every other outcome leaves it and names it.
-classify() {
-  local m b ent rc mode type oid rest
-  m="$1"; b="$2"
-  ent=$(mgit ls-tree --full-tree "$RSHA" -- "$RPREFIX$b" 2>/dev/null)
+# restore_point, asked once per run (the direction check and the deletion check share it).
+# Returns 0 with RSHA, RPREFIX and SHORT set, or 1 with WHY set.
+RP=""
+have_restore_point() {
+  if [ -z "$RP" ]; then
+    if restore_point; then
+      RP=ok; SHORT=$(printf '%s' "$RSHA" | cut -c1-12)
+    else
+      RP=no
+    fi
+  fi
+  [ "$RP" = ok ]
+}
+
+# A note's blob at the restore commit. Returns 0 with BOID set when that commit holds
+# <name> as a plain file, 1 when its tree does not hold <name>, 2 (BWHY says why) when
+# it cannot tell.
+restore_blob() {
+  local ent rc mode type rest
+  BOID=""; BWHY=""
+  ent=$(mgit ls-tree --full-tree "$RSHA" -- "$RPREFIX$1" 2>/dev/null)
   rc=$?
   if [ "$rc" -ne 0 ]; then
-    echo "UNKNOWN $b could not be looked up in $SHORT (git ls-tree exited $rc): left in place"
-    N_UNK=$((N_UNK+1)); return
+    BWHY="could not be looked up in $SHORT (git ls-tree exited $rc)"
+    return 2
   fi
-  if [ -z "$ent" ]; then
-    echo "ARRIVED $b is not in $SHORT, the commit live memory was restored from: it reached the mirror later (a pull), so it is left in place and the next bootstrap copies it into live"
-    N_ARR=$((N_ARR+1)); return
-  fi
-  read -r mode type oid rest <<< "$ent"
+  [ -n "$ent" ] || return 1
+  read -r mode type BOID rest <<< "$ent"
   case "$ent" in *"
 "*) type="(several entries)" ;; esac
   if [ "$type" != "blob" ] || { [ "$mode" != "100644" ] && [ "$mode" != "100755" ]; }; then
-    echo "UNKNOWN $b is not a plain file at $SHORT ($mode $type): left in place"
-    N_UNK=$((N_UNK+1)); return
+    BWHY="is not a plain file at $SHORT ($mode $type)"
+    return 2
   fi
-  mgit cat-file blob "$oid" 2>/dev/null | cmp -s - "$m"
+}
+
+# <file> against the blob BOID: 0 the same bytes, 1 different, 2 the comparison failed.
+same_as_blob() {
+  mgit cat-file blob "$BOID" 2>/dev/null | cmp -s - "$1"
   local ps=("${PIPESTATUS[@]}")
   if [ "${ps[0]}" -ne 0 ] || [ "${ps[1]}" -gt 1 ]; then
+    return 2
+  fi
+  return "${ps[1]}"
+}
+
+# The id git gives <file>'s bytes as they are (no filters), the way a blob id is taken, so
+# a recorded base and a restore blob are compared the same way. Run in the mirror's
+# repository (its object format); the bytes go in on stdin, so a relative path still holds.
+hash_of() {
+  mgit hash-object --no-filters --stdin 2>/dev/null < "$1"
+}
+
+SYNCBASE="$MEMDIR/.sync-base"
+
+# The id recorded for <note> by the last sync under the current restore commit, or nothing.
+sync_base() {
+  [ -f "$SYNCBASE" ] || return 0
+  SB_SHA="$RSHA" SB_NOTE="$1" awk -F'\t' '{sub(/\r$/, "")}
+    $1 == ENVIRON["SB_SHA"] && $2 == ENVIRON["SB_NOTE"] && $3 ~ /^[0-9a-f]+$/ {h = $3}
+    END {if (h != "") print h}' "$SYNCBASE" 2>/dev/null
+}
+
+# The id of every live note's MIRROR copy, from ONE git call, for the record below. Run
+# BEFORE the parity check compares each note, so a note recorded as in parity held these
+# bytes when it was found equal (an edit in between fails the compare, and the note keeps
+# its earlier line). --stdin-paths reads paths relative to the work tree's TOP, not to the
+# mirror dir mgit runs in, hence RPREFIX; a path outside the repository would have to be
+# native (a git-bash /c/... path read from stdin does not open). Sets SB_NOTES and SB_IDS
+# (the same order) and SB_HASHED=1, or leaves SB_HASHED=0 when git failed or answered short.
+SB_NOTES=(); SB_IDS=(); SB_HASHED=0
+hash_mirror_notes() {
+  local f n ids h
+  for f in "$MEMDIR"/*.md; do
+    n=${f##*/}
+    [ -f "$f" ] && [ -f "$MIRROR/$n" ] && SB_NOTES+=("$n")
+  done
+  if [ "${#SB_NOTES[@]}" -eq 0 ]; then
+    SB_HASHED=1; return
+  fi
+  ids=$(for n in "${SB_NOTES[@]}"; do printf '%s\n' "$RPREFIX$n"; done |
+        mgit hash-object --no-filters --stdin-paths 2>/dev/null) || return
+  while IFS= read -r h; do
+    case "$h" in ""|*[!0-9a-f]*) return ;; esac
+    SB_IDS+=("$h")
+  done <<< "$ids"
+  [ "${#SB_IDS[@]}" -eq "${#SB_NOTES[@]}" ] && SB_HASHED=1
+}
+
+# Rewrite .sync-base ONCE, after the parity check (SB_IN names each note found equal live
+# and in the mirror): a line under the current restore sha for each of those, with its id
+# from hash_mirror_notes; the earlier line under that sha for every OTHER note live holds
+# (left as CONFLICT or UNKNOWN, a failed copy, one that changed while this ran); nothing
+# for a note live no longer holds, and nothing under another restore sha. Written to a
+# temp file and moved into place; on failure the earlier record is left as it was.
+record_bases() {
+  local k n f lines="" new="" keep="" tmp
+  tmp="$SYNCBASE.tmp"
+  if [ "$SB_HASHED" -eq 1 ]; then
+    for ((k = 0; k < ${#SB_NOTES[@]}; k++)); do
+      n=${SB_NOTES[k]}
+      case "$SB_IN" in *"/$n/"*) ;; *) continue ;; esac
+      new="$new/$n/"
+      printf -v lines '%s%s\t%s\t%s\n' "$lines" "$RSHA" "$n" "${SB_IDS[k]}"
+    done
+    for f in "$MEMDIR"/*.md; do
+      n=${f##*/}
+      [ -f "$f" ] || continue
+      case "$new" in *"/$n/"*) ;; *) keep="$keep/$n/" ;; esac
+    done
+    if { [ ! -f "$SYNCBASE" ] ||
+         SB_SHA="$RSHA" SB_KEEP="$keep" awk -F'\t' '{sub(/\r$/, "")}
+           $1 == ENVIRON["SB_SHA"] && $2 != "" && index(ENVIRON["SB_KEEP"], "/" $2 "/") && $3 ~ /^[0-9a-f]+$/ {
+             if (!($2 in line)) order[++n] = $2
+             line[$2] = $0
+           }
+           END {for (i = 1; i <= n; i++) print line[order[i]]}' "$SYNCBASE"; } 2>/dev/null > "$tmp" &&
+       printf '%s' "$lines" 2>/dev/null >> "$tmp" &&
+       mv -f "$tmp" "$SYNCBASE" 2>/dev/null; then
+      return 0
+    fi
+  fi
+  rm -f "$tmp" 2>/dev/null
+  echo "WARN    the sync base could not be recorded in $SYNCBASE: a re-run judges each note from its earlier line there, else from $SHORT, not from this run"
+}
+
+# One note both sides hold with different bytes, against its base (the last sync, else the
+# restore commit): copy the side that changed since onto the side that did not; when both
+# changed (or there is no base, or it cannot tell) write neither, name it, and add it to
+# LEFT so the parity check does not report it.
+direction() {
+  local f m b lv mv lh mh base since cmpcmd
+  f="$1"; m="$2"; b="$3"
+  cmpcmd="git diff --no-index -- \"$f\" \"$m\""
+  lv=1; mv=1
+  base=$(sync_base "$b")
+  if [ -n "$base" ]; then
+    since="the last sync (live restored from $SHORT)"
+  else
+    since="$SHORT"
+    restore_blob "$b"
+    case $? in
+      1) base="" ;;      # not in that commit and not synced since: no base, so both changed
+      2) echo "UNKNOWN $b $BWHY: left as is in live and in the mirror (compare: $cmpcmd)"
+         LEFT="$LEFT/$b/"; D_UNK=$((D_UNK+1)); return ;;
+      *) base="$BOID" ;;
+    esac
+  fi
+  if [ -n "$base" ]; then
+    lh=$(hash_of "$f"); mh=$(hash_of "$m")
+    if [ -z "$lh" ] || [ -z "$mh" ]; then
+      echo "UNKNOWN $b could not be hashed to compare with its base: left as is in live and in the mirror (compare: $cmpcmd)"
+      LEFT="$LEFT/$b/"; D_UNK=$((D_UNK+1)); return
+    fi
+    [ "$lh" = "$base" ] && lv=0
+    [ "$mh" = "$base" ] && mv=0
+  fi
+  if [ "$lv" -eq 0 ]; then
+    if cp "$m" "$f" && cmp -s "$m" "$f"; then
+      echo "TO-LIVE $b changed in the mirror since $since and not live: copied mirror -> live"
+      COPIED=$((COPIED+1)); D_TOL=$((D_TOL+1))
+    else
+      echo "ERROR   $b could not be copied mirror -> live"
+    fi
+    return
+  fi
+  if [ "$mv" -eq 0 ]; then
+    if cp "$f" "$m" && cmp -s "$f" "$m"; then
+      echo "SYNCED  $b"
+      COPIED=$((COPIED+1)); D_SYN=$((D_SYN+1))
+    else
+      echo "ERROR   $b could not be copied live -> mirror"
+    fi
+    return
+  fi
+  echo "CONFLICT $b changed live and in the mirror since $since: left as is (compare: $cmpcmd)"
+  LEFT="$LEFT/$b/"; D_CON=$((D_CON+1))
+}
+
+# One mirror-only file, against the restore commit. Removes it ONLY when that commit holds
+# it with the same bytes; every other outcome leaves it and names it.
+classify() {
+  local m b lk cs
+  m="$1"; b="$2"
+  restore_blob "$b"
+  lk=$?
+  if [ "$lk" -eq 1 ]; then
+    echo "ARRIVED $b is not in $SHORT, the commit live memory was restored from: it reached the mirror later (a pull), so it is left in place and the next bootstrap copies it into live"
+    N_ARR=$((N_ARR+1)); return
+  fi
+  if [ "$lk" -ne 0 ]; then
+    echo "UNKNOWN $b $BWHY: left in place"
+    N_UNK=$((N_UNK+1)); return
+  fi
+  same_as_blob "$m"
+  cs=$?
+  if [ "$cs" -eq 2 ]; then
     echo "UNKNOWN $b could not be compared with its blob at $SHORT: left in place"
     N_UNK=$((N_UNK+1)); return
   fi
-  if [ "${ps[1]}" -eq 1 ]; then
+  if [ "$cs" -eq 1 ]; then
     echo "CONFLICT $b was deleted live here but changed elsewhere since $SHORT: left in place (compare: git diff $SHORT -- $RPREFIX$b; remove it from the mirror by hand if the deletion should win)"
     N_CON=$((N_CON+1)); return
   fi
@@ -175,22 +377,49 @@ if [ -n "$MIRROR" ]; then
     echo "mirror dir does not exist: $MIRROR (create it first; nothing copied)"
   else
     COPIED=0
+    LEFT=""      # /<note>/ for each note the direction check left as is (CONFLICT, UNKNOWN)
+    D_SYN=0; D_TOL=0; D_CON=0; D_UNK=0; D_BLIND=0
     for f in "$MEMDIR"/*.md; do
       [ -f "$f" ] || continue
       b=$(basename "$f")
-      if [ ! -f "$MIRROR/$b" ] || ! cmp -s "$f" "$MIRROR/$b"; then
-        cp "$f" "$MIRROR/$b"
+      cmp -s "$f" "$MIRROR/$b" 2>/dev/null && continue
+      if [ -f "$MIRROR/$b" ] && have_restore_point; then
+        direction "$f" "$MIRROR/$b" "$b"
+        continue
+      fi
+      # live-only, or both differ with no usable restore commit: live -> mirror, as before
+      [ -f "$MIRROR/$b" ] && D_BLIND=$((D_BLIND+1))
+      if cp "$f" "$MIRROR/$b" && cmp -s "$f" "$MIRROR/$b"; then
         echo "SYNCED  $b"
         COPIED=$((COPIED+1))
+      else
+        echo "ERROR   $b could not be copied live -> mirror"
       fi
     done
-    [ "$COPIED" -eq 0 ] && echo "(already in parity — nothing copied)"
+    if [ "$D_BLIND" -gt 0 ]; then
+      echo "NOT-RUN direction check: $WHY. The $D_BLIND note(s) above that differ live and in the mirror were copied live -> mirror without asking which side is newer (a mirror edit since then is overwritten: check git diff before committing)."
+    fi
+    if [ $((D_SYN+D_TOL+D_CON+D_UNK)) -gt 0 ]; then
+      echo "direction check (live restored from $SHORT): $D_SYN copied live -> mirror, $D_TOL copied mirror -> live, $D_CON conflict(s), $D_UNK unknown"
+    fi
+    [ "$COPIED" -eq 0 ] && [ -z "$LEFT" ] && echo "(already in parity — nothing copied)"
+    # With a usable restore point, every note found equal below is recorded as its new base,
+    # including one that was equal before this run (a CONFLICT resolved by hand); nothing
+    # is recorded without one.
+    have_restore_point && hash_mirror_notes
     BAD=0
+    SB_IN=""     # /<note>/ for each note found equal live and in the mirror
     for f in "$MEMDIR"/*.md; do
       [ -f "$f" ] || continue
       b=$(basename "$f")
-      cmp -s "$f" "$MIRROR/$b" || { echo "PARITY-FAIL $b"; BAD=1; }
+      case "$LEFT" in *"/$b/"*) continue ;; esac
+      if cmp -s "$f" "$MIRROR/$b"; then
+        SB_IN="$SB_IN/$b/"
+      else
+        echo "PARITY-FAIL $b"; BAD=1
+      fi
     done
+    [ "$RP" = ok ] && record_bases
     # Mirror-only files: a deletion in live, or a file that reached the mirror after live
     # was last restored from it? Only the restore commit can tell them apart (pass 3 above).
     NONLY=0
@@ -199,8 +428,7 @@ if [ -n "$MIRROR" ]; then
       [ -f "$MEMDIR/$(basename "$m")" ] || NONLY=$((NONLY+1))
     done
     if [ "$NONLY" -gt 0 ]; then
-      if restore_point; then
-        SHORT=$(printf '%s' "$RSHA" | cut -c1-12)
+      if have_restore_point; then
         N_DEL=0; N_ARR=0; N_CON=0; N_UNK=0
         for m in "$MIRROR"/*.md; do
           [ -f "$m" ] || continue
@@ -217,7 +445,13 @@ if [ -n "$MIRROR" ]; then
         echo "NOT-RUN deletion check: $WHY. The STRAY file(s) above are left in place."
       fi
     fi
-    [ "$BAD" -eq 0 ] && echo "parity: OK"
+    if [ "$BAD" -eq 0 ]; then
+      if [ -z "$LEFT" ]; then
+        echo "parity: OK"
+      else
+        echo "parity: NOT YET -- every other note is in parity; the note(s) named CONFLICT or UNKNOWN above still differ live and in the mirror (left as is)"
+      fi
+    fi
   fi
 fi
 

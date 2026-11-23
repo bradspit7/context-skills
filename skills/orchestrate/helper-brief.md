@@ -41,6 +41,11 @@ lines it rests on.>
   out a branch in a shared checkout.
 - Never stop or kill a process you did not start: other sessions run on this machine.
 - Never redirect output to an absolute path in a shell command; write files with the Write tool.
+- If the job reads a signed-in account in a browser: open each item by its URL or permalink
+  (navigate) and read it with text or DOM extraction. Never send a scripted `.click()` to a list
+  row, card or cell: a hidden per-row action inside it (archive, mark done, hide) takes the
+  click and changes the live account. Click a control only by its name, and only when no URL
+  reaches the item.
 - A test that starts the code under test as a process names its own cap: <the cap>.
 - If the job makes options the owner picks between, write the manifest for the project's
   standard comparison page and run that tool's check. Never build your own comparison page

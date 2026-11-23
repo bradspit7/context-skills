@@ -139,6 +139,10 @@ emit_carry_line() {
   if [ "${SIBLING_LINES_N:-0}" -gt 0 ]; then
     echo "   Carry the SIBLING REPOS lines too, verbatim; one that is behind or not checked means this project's session-start sequence (its CLAUDE.md) did not run here: run it before other work."
   fi
+  # Only when the TEST TIER section printed: nothing else the short paths read says how the last tier ended.
+  if [ -n "${TEST_TIER_OUT:-}" ]; then
+    echo "   Carry the TEST TIER lines too, verbatim; a RED last tier is an open item from before this session's changes."
+  fi
 }
 
 # The docket half of the SAME-DAY read contract. The ARRIVAL path used to print it too and now
@@ -192,6 +196,11 @@ emit_arrival_surface() {
   # Only when a SIBLING REPOS line is behind or could not check: one at 0 needs nothing from the owner.
   if [ "${SIBLING_STALE_N:-0}" -gt 0 ]; then
     echo "   A SIBLING REPOS line is behind or not checked: say on the Do this line that the session-start pulls did not reach that repo, and run them before other work."
+  fi
+  # Only when the TEST TIER section printed RED (or could not check): a green last tier needs nothing from the owner.
+  if [ -n "${TEST_TIER_RED:-}" ]; then
+    echo "   The TEST TIER section printed RED or could not check: put it on the Open line in plain words, with its failing suites,"
+    echo "   as a red result from before this session's changes."
   fi
 }
 
@@ -537,6 +546,53 @@ run_followups() {
   else
     FOLLOWUPS_OUT="$out"
   fi
+}
+
+# ---------- TEST TIER: this project's last test tier -- git path ----------
+# A tier's result used to reach only the session that started it: a wrap's quick tier came back red 50
+# minutes after its commit, and the session the owner was in by then had already read the handoff and
+# never heard of the red. Every test tier that ends under the central bootstrap's tier lock now leaves a
+# per-project record (machine_load.py beside the hooks; CURRENCY_MACHINE_LOAD names another copy), and
+# this section prints it: one "last tier:" line, plus the failing suites when it is red. A project with no
+# record, or a machine whose machine_load.py writes none, prints nothing; a crash is LOUD (G#444). It runs
+# once, before the report, so the short paths' lines read the same output the section prints.
+run_test_tier() {
+  local ml c py="" out rc top
+  TEST_TIER_OUT=""
+  TEST_TIER_RED=""
+  ml="${CURRENCY_MACHINE_LOAD:-$HOME/.claude/machine_load.py}"
+  [ -f "$ml" ] || return 0
+  # A machine_load.py from before the records writes none, so there is nothing to read.
+  grep -q 'tier-last' "$ml" 2>/dev/null || return 0
+  for c in python python3 py; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 7) else 1)' >/dev/null 2>&1; then
+      py="$c"; break
+    fi
+  done
+  if [ -z "$py" ]; then
+    TEST_TIER_OUT="TEST TIER: could not check -- no Python 3 on PATH"; TEST_TIER_RED=1
+    return 0
+  fi
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$(pwd)
+  out=$("$py" "$ml" tier-last --cwd "$top" 2>&1); rc=$?
+  out=${out//$'\r'/}
+  if [ "$rc" -ne 0 ]; then
+    TEST_TIER_OUT="TEST TIER: could not check -- machine_load.py tier-last exited $rc (a crash, not a verdict): $(printf '%s\n' "$out" | tail -1)"
+    TEST_TIER_RED=1
+    return 0
+  fi
+  TEST_TIER_OUT="$out"
+  case "$out" in "last tier: RED"*) TEST_TIER_RED=1 ;; esac
+}
+
+emit_test_tier() {
+  [ -n "${TEST_TIER_OUT:-}" ] || return 0
+  {
+    echo
+    echo "== TEST TIER =="
+    printf '%s\n' "$TEST_TIER_OUT"
+    echo "(a state line, not a FINDING -- carry it verbatim into the briefing / handoff; RED or could not check is an open item, from before this session's changes)"
+  } | _arrival_unrouted
 }
 
 emit_followups() {
@@ -991,6 +1047,9 @@ elif compgen -G "$CUR_WT/.github/workflows/*.yml" >/dev/null \
   echo "CI: could not check - ci-verdict-line.sh is missing beside currency-check.sh"
 fi
 
+# This project's last test tier (state lines; prints nothing when it has no record).
+emit_test_tier
+
 # Shared tools installed centrally (~/.claude/site-tools/): when the install exists, its own line
 # script decides, and it prints nothing for a project it does not list that has no
 # site-tools.json. A project that declares site-tools.json with nothing installed is LOUD.
@@ -1021,6 +1080,7 @@ emit_followups
 }
 
 run_followups
+run_test_tier
 REPORT=$(emit_report | _arrival_unrouted)
 printf '%s\n' "$REPORT"
 FINDINGS_N=$(printf '%s\n' "$REPORT" | grep -c '^FINDING')

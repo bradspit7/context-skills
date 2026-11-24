@@ -104,7 +104,10 @@ GRAMMARS (detected per line)
     hash-bullet       - **#N ...  / > - **#N(a)   sub-ids (a), -t1, ' P0', '#44b' kept as a suffix
     hash-para         **#N ...                    duplicate heads are allowed and reported
     alpha-bullet      - **A1 ...                  a file-level id only where it dominates
-    numbered          226. **...                  a file-level id only where it dominates
+    numbered          226. **...                  a file-level id only where it dominates; also
+                      350. <glyph> **...          a status lead (glyph, [TAG] or status word)
+                      349. <glyph> BUILT ... **   then a bold title, where numbered dominates
+                                                  ('3. The owner said ...' is no row)
     table-first-cell  | id | ... |                id = first cell; a bare number only under an id
                                                   header ('#', 'id', 'row', 'item', 'no'); a dated
                                                   row yields the #N its DATE cell cites, else the
@@ -230,7 +233,10 @@ SUB_ID = r"(\([A-Za-z0-9]+\)|-t\d+| P\d\b|[a-z](?![A-Za-z0-9]))?"
 HASH_BULLET_RE = re.compile(r"^(?:> )?- \*\*#(\d+)" + SUB_ID)
 HASH_PARA_RE = re.compile(r"^\*\*#(\d+)" + SUB_ID)
 ALPHA_RE = re.compile(r"^- \*\*([A-Z]\d{1,4})(?![\w#])")
-NUMBERED_RE = re.compile(r"^(\d{1,3})\. \*\*")
+# A numbered line: a row head when its bold title follows the number, or, in a docket whose
+# dominant grammar is numbered, when _numbered_lead finds a status lead and a bold title.
+# '^NNN. **' alone missed every '350. <yellow> **...' row of a docket written that way.
+NUMBERED_RE = re.compile(r"^(\d{1,3})\. ")
 TABLE_SEP_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$")
 GLYPH_FIRST_RE = re.compile(r"^(?:[-*+] |\d+\. |> )?\s*(?:\*\*|__)?\s*([" + GLYPHS + r"])")
 HEADING_RE = re.compile(r"^#{1,6}\s")
@@ -595,17 +601,14 @@ def status_of(text, smap=None):
     return _status(text, smap)[0]
 
 
-def _status(text, smap=None):
-    """(state, contested) of a non-central row from the text that follows its id.
+def _lead(text):
+    """(glyphs, tags, words): the status LEAD at the start of a row's text -- its leading glyph
+    and [TAG] run, then the candidates of the first status-shaped word after it.
 
-    The leading status WORD and the leading GLYPH/tag are read separately. One definite answer
-    wins; two that AGREE win; two that DISAGREE ('<yellow> RULED ... edit NOT made', '<check>
-    OPEN') give 'unknown' -- the owner's glyph and the text contradict each other, and either
-    answer could be the wrong direction. `contested` is True when the row carries a status
-    signal that did not resolve (a contradiction, or an ambiguous glyph such as no-entry with no
-    word), and False when it carries none; only a SILENT unknown lets a lower tier decide.
+    One scan for every reader: _status reads a row's state from it, and _numbered_lead decides
+    from it whether a numbered line is a row at all, so the two can never disagree about what a
+    status marker is.
     """
-    smap = smap or {}
     i, n, glyphs, tags = 0, len(text), [], []
     while i < n:
         ch = text[i]
@@ -623,7 +626,39 @@ def _status(text, smap=None):
         else:
             break
     m = WORD_RE.match(text, i)
-    words = _word_candidates(m.group(1)) if m else []
+    return glyphs, tags, (_word_candidates(m.group(1)) if m else [])
+
+
+def _numbered_lead(rest, smap=None):
+    """Does a numbered line ('NNN. ' then `rest`) open with a status LEAD and hold a bold title?
+
+    The lead is a glyph, a colour tag or a status word, read by _lead exactly as the row's state
+    is: '350. <yellow> **NEW ...**', '349. <check> BUILT ... **...**'. A line with no lead
+    ('3. The owner said ...') or no bold title is a list item, never a row.
+    """
+    if "**" not in rest:
+        return False
+    smap = smap or {}
+    glyphs, tags, words = _lead(rest)
+    if glyphs:
+        return True
+    if any(t in COLOR_TAGS or "[%s]" % t in smap for t in tags):
+        return True
+    return any(w in smap or w in CLOSED_WORDS or w in OPEN_WORDS for w in words)
+
+
+def _status(text, smap=None):
+    """(state, contested) of a non-central row from the text that follows its id.
+
+    The leading status WORD and the leading GLYPH/tag are read separately. One definite answer
+    wins; two that AGREE win; two that DISAGREE ('<yellow> RULED ... edit NOT made', '<check>
+    OPEN') give 'unknown' -- the owner's glyph and the text contradict each other, and either
+    answer could be the wrong direction. `contested` is True when the row carries a status
+    signal that did not resolve (a contradiction, or an ambiguous glyph such as no-entry with no
+    word), and False when it carries none; only a SILENT unknown lets a lower tier decide.
+    """
+    smap = smap or {}
+    glyphs, tags, words = _lead(text)
     word = None
     for w in words:
         if w in smap:
@@ -672,8 +707,9 @@ def _clean_cell(c):
     return c.replace("**", "").replace("`", "").strip()
 
 
-def _classify(lines, kind):
-    """Per line: (grammar, id_text, rest) or a structural marker, or None."""
+def _classify(lines, kind, smap=None, leads=False):
+    """Per line: (grammar, id_text, rest) or a structural marker, or None. With `leads`, a
+    numbered line that opens with a status lead is a row head too (see _classify_file)."""
     out = [None] * len(lines)
     header0 = None  # first header cell of the table being read, casefolded
     for i, ln in enumerate(lines):
@@ -702,7 +738,7 @@ def _classify(lines, kind):
             out[i] = ("alpha-bullet", m.group(1), ln[m.end():])
             continue
         m = NUMBERED_RE.match(ln)
-        if m:
+        if m and (ln.startswith("**", m.end()) or leads and _numbered_lead(ln[m.end():], smap)):
             out[i] = ("numbered", "#" + m.group(1), ln[m.end():])
             continue
         if ln.startswith("|"):
@@ -741,6 +777,33 @@ def _classify(lines, kind):
 
 def _family(g):
     return "hash" if g in ("hash-bullet", "hash-para") else g
+
+
+def _dominant(cls):
+    """(counts per id-grammar family, the dominant family or None) of classified lines."""
+    counts = {}
+    for c in cls:
+        if c and c[0] in ID_GRAMMARS:
+            counts[_family(c[0])] = counts.get(_family(c[0]), 0) + 1
+    order = ["central-g", "hash", "numbered", "alpha-bullet", "table-first-cell"]
+    return counts, (max(order, key=lambda f: (counts.get(f, 0), -order.index(f))) if counts else None)
+
+
+def _classify_file(lines, kind, smap=None):
+    """(cls, counts, dominant) of one file, status-led numbered rows included where they are rows.
+
+    Only in a docket-like file whose rows are numbered, or that has no row of any id grammar,
+    BEFORE the leads are counted. Anywhere else '1. <check> **step**' is a step of the row above
+    it: read as a head it would end a '**#211' row early and mint #1, #2 ... as closed rows a
+    rotation could move. So the leads never vote: two steps under a two-row table or alpha docket
+    would otherwise tie it, make it a numbered one, and take the real rows' ids.
+    """
+    cls = _classify(lines, kind, smap)
+    counts, dominant = _dominant(cls)
+    if kind in DOCKET_KINDS and dominant in (None, "numbered"):
+        cls = _classify(lines, kind, smap, leads=True)
+        counts, dominant = _dominant(cls)
+    return cls, counts, dominant
 
 
 def _decode(raw):
@@ -847,13 +910,7 @@ def _parse_cached(path, kind, rel, smap_items, raw):
             row_of[i] = cur
         return rows, row_of, lines, grammar
 
-    cls = _classify(lines, kind)
-    counts = {}
-    for c in cls:
-        if c and c[0] in ID_GRAMMARS:
-            counts[_family(c[0])] = counts.get(_family(c[0]), 0) + 1
-    order = ["central-g", "hash", "numbered", "alpha-bullet", "table-first-cell"]
-    dominant = max(order, key=lambda f: (counts.get(f, 0), -order.index(f))) if counts else None
+    cls, counts, dominant = _classify_file(lines, kind, smap)
     if dominant is None:
         file_grammar = "glyph-first" if any(c and c[0] == "glyph-first" for c in cls) else "none"
     elif dominant == "hash":

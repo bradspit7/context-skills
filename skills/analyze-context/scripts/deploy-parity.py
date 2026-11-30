@@ -31,7 +31,7 @@ production line automatically. Keys:
     include_ext       compare only these extensions; the rest are NOT EXAMINED
     exclude           publish_dir-relative path prefixes never compared
     not_served        basenames the host never serves (its config files, dotfile placeholders)
-    normalise         any of: crlf, netlify-rum, ws-before-body-close,
+    normalise         any of: crlf, netlify-rum, netlify-forms, ws-before-body-close,
                       collapse-blank-lines, strip-trailing-ws (applied in that order)
     report_normalised "each" (a line per normalised file) or "summary" (a count)
     controls, workers, timeout, history_limit, user_agent -- tuning, with defaults
@@ -150,6 +150,55 @@ def _n_netlify_rum(b: bytes) -> bytes:
     return _RUM.sub(b"", b)
 
 
+# Netlify Forms, measured 2026-11-30 on a live registration page. At deploy Netlify re-writes the
+# start tag of each form that carries `data-netlify` (or a bare `netlify`): that marker and
+# `netlify-honeypot` are dropped, the other attributes come back single-quoted in a new order, and
+#     <input type='hidden' name='form-name' value='NAME' />
+# is put straight after the tag's `>`. A normaliser sees one side's bytes, never the other side and
+# never the path, so each side is keyed on what it carries by itself: a committed form by its marker,
+# a served form by that exact input naming that form. Both become one canonical tag (attributes
+# sorted, the injected input gone) holding a NUL sentinel, so a rewritten form never equals a tag
+# left alone. A form with neither -- a visitor form and its own hand-written form-name input -- is
+# untouched, as is every file that does not open as an HTML document (Netlify rewrites only HTML; a
+# comment may come before the doctype). Only markup is rewritten: a `<form` inside a comment or inside
+# script, style or textarea text is not a form to Netlify's parser and is never rewritten at deploy, so
+# rewriting it here would let a real change to a script's form template read as matched. template and
+# noscript are left alone too: whether Netlify rewrites a form inside them is not measured, and leaving
+# one as it is shows as a difference rather than hiding one.
+_NF_HTML = re.compile(rb"(?:\xef\xbb\xbf)?(?:\s|<!--.*?-->)*<(?:!doctype\s+html|html)\b", re.I | re.S)
+_NF_TEXT = re.compile(rb"<!--.*?(?:-->|\Z)|<(script|style|textarea|template|noscript)(?=[\s/>]).*?(?:</\1\s*>|\Z)",
+                      re.I | re.S)
+_NF_ATTR = re.compile(rb"""\s+([^\s"'>/=]+)(\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
+_NF_FORM = re.compile(rb"""(?i:<form)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*>"""
+                      rb"""(<input type='hidden' name='form-name' value='([^']*)' />)?""")
+_NF_MARKERS = (b"data-netlify", b"netlify")
+_NF_DROPPED = _NF_MARKERS + (b"netlify-honeypot",)
+
+
+def _n_netlify_forms(b: bytes) -> bytes:
+    if not _NF_HTML.match(b):
+        return b
+
+    def one(m: "re.Match[bytes]") -> bytes:
+        attrs = [(a.group(1), None if a.group(2) is None else
+                  next((v for v in a.group(3, 4, 5) if v is not None), b""))
+                 for a in _NF_ATTR.finditer(m.group(1))]
+        marked = any(n.lower() in _NF_MARKERS for n, _ in attrs)
+        injected = m.group(3)
+        if marked and injected is None:  # as committed
+            attrs = [(n, v) for n, v in attrs if n.lower() not in _NF_DROPPED]
+        elif marked or injected is None or (b"name", injected) not in [(n.lower(), v) for n, v in attrs]:
+            return m.group(0)  # not a Netlify form on this side: left exactly as it is
+        toks = sorted(n if v is None else b"%s=%d:%s" % (n, len(v), v) for n, v in attrs)
+        return b"<form \0netlify-form " + b" ".join(toks) + b">"
+    out, pos = [], 0
+    for t in _NF_TEXT.finditer(b):  # text regions pass through byte for byte
+        out += [_NF_FORM.sub(one, b[pos:t.start()]), t.group(0)]
+        pos = t.end()
+    out.append(_NF_FORM.sub(one, b[pos:]))
+    return b"".join(out)
+
+
 def _n_ws_before_body_close(b: bytes) -> bytes:
     # The injection lands with a newline of its own; where the source keeps </body> on
     # the content line, that newline is the only difference left.
@@ -169,6 +218,7 @@ def _n_strip_trailing_ws(b: bytes) -> bytes:
 NORMALISERS: list[tuple[str, Callable[[bytes], bytes]]] = [
     ("crlf", _n_crlf),
     ("netlify-rum", _n_netlify_rum),
+    ("netlify-forms", _n_netlify_forms),
     ("ws-before-body-close", _n_ws_before_body_close),
     ("collapse-blank-lines", _n_collapse_blank_lines),
     ("strip-trailing-ws", _n_strip_trailing_ws),
@@ -735,6 +785,80 @@ def selftest() -> int:
         ok(False, "an unknown normaliser name is a config error")
     except ConfigError:
         ok(True, "an unknown normaliser name is a config error")
+
+    print("-- normalisers: netlify-forms, the measured form rewrite, both directions --")
+    nf = make_normaliser(["crlf", "netlify-forms"])
+    doc = b'<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n</head>\n<body>\n<main>\n%s</main>\n</body>\n</html>\n'
+    body_a = b'  <input type="text" name="bot-field">\n  <input type="email" name="email">\n  <textarea name="question"></textarea>\n</form>\n'
+    body_b = b'  <input type="text" name="bot-field">\n  <input type="tel" name="phone">\n</form>\n'
+    served_b = b"<form hidden method='POST' name='callback'><input type='hidden' name='form-name' value='callback' />\n"
+    reg = doc % (b'<form name="contact" method="POST" data-netlify="true" netlify-honeypot="bot-field" hidden>\n' + body_a
+                 + b'<form name="callback" method="POST" data-netlify="true" netlify-honeypot="bot-field" hidden>\n' + body_b)
+    srv = doc % (b"<form hidden method='POST' name='contact'><input type='hidden' name='form-name' value='contact' />\n"
+                 + body_a + served_b + body_b)
+    ok(classify(srv, reg, crlf) == DIFF, "netlify-forms is opt-in: under crlf alone the served registration page is a DIFF")
+    ok(classify(srv, reg, nf) == NORMALISED, "accepts-good: marker and honeypot dropped, attributes re-quoted and "
+       "re-ordered, form-name injected -> NORMALISED")
+    ok(classify(srv.replace(b"\n", b"\r\n"), reg, nf) == NORMALISED, "accepts-good: the same rewrite served with CRLF")
+    bare_reg = doc % (b'<form name="callback" method="POST" netlify hidden>\n' + body_b)
+    ok(classify(doc % (served_b + body_b), bare_reg, nf) == NORMALISED, "accepts-good: a bare `netlify` marker is a Netlify form too")
+    ok(classify(srv.replace(b'  <input type="tel" name="phone">\n', b""), reg, nf) == DIFF,
+       "rejects-bad: a registration field missing from the served form still differs")
+    ok(classify(srv.replace(b'name="email"', b'name="mail"'), reg, nf) == DIFF,
+       "rejects-bad: a renamed field in a served form still differs")
+    ok(classify(srv.replace(b"<form hidden method='POST' name='contact'>",
+                            b"<form action='/elsewhere' hidden method='POST' name='contact'>"), reg, nf) == DIFF,
+       "rejects-bad: a served form with an action the committed one lacks still differs")
+    act_reg = reg.replace(b'<form name="contact" ', b'<form name="contact" action="/thanks" ')
+    act_srv = srv.replace(b"<form hidden method='POST' name='contact'>", b"<form action='/thanks' hidden method='POST' name='contact'>")
+    ok(classify(act_srv, act_reg, nf) == NORMALISED and classify(act_srv.replace(b"'/thanks'", b"'/other'"), act_reg, nf) == DIFF,
+       "both ways on `action`: the same action normalises, a changed one still differs")
+    ok(classify(srv.replace(b"value='callback' />", b"value='contact' />"), reg, nf) == DIFF,
+       "rejects-bad: a form-name input naming another form is not taken for the injection")
+    ok(classify(srv.replace(b"<input type='hidden' name='form-name' value='callback' />", b""), reg, nf) == DIFF,
+       "rejects-bad: a committed Netlify form served without the injected input still differs")
+    hand = b'  <input type="hidden" name="form-name" value="contact">\n'
+    visitor = doc % (b"<form id='consult' method='POST' name='contact' onsubmit='return send(event)'>\n" + hand
+                     + b'  <input type="email" name="email">\n</form>\n')
+    ok(nf(visitor) == visitor and classify(visitor.replace(b"\n", b"\r\n"), visitor, nf) == NORMALISED,
+       "accepts-good: a visitor form's own hand-written form-name input is left exactly as it is")
+    ok(classify(visitor.replace(hand, b""), visitor, nf) == DIFF and classify(visitor, visitor.replace(hand, b""), nf) == DIFF,
+       "rejects-bad: deleting that hand-written input from either side still differs")
+    look = b"<input type='hidden' name='form-name' value='contact' />"
+    lookalike = doc % (b"<form method='POST' name='contact'>" + look + b'\n  <input type="email" name="email">\n</form>\n')
+    ok(classify(lookalike.replace(b"\n", b"\r\n"), lookalike, nf) == NORMALISED
+       and classify(lookalike.replace(look, b""), lookalike, nf) == DIFF
+       and classify(lookalike, lookalike.replace(look, b""), nf) == DIFF,
+       "a hand-written input in the injected shape: kept on both sides it matches, deleted from either it differs")
+    js = b"var t = '<form name=\"contact\" method=\"POST\" data-netlify=\"true\" hidden>';\n"
+    js_old = js.replace(b'name="contact" method="POST"', b'method="POST" name="contact"')
+    ok(nf(js) == js and classify(js_old, js, nf) == DIFF,
+       "a file that does not open as an HTML document is untouched (a script building a form in a string)")
+    ok(classify(doc % js_old, doc % js, nf) == NORMALISED,
+       "premise of the above: the same pair inside an HTML document IS normalised, so the gate is what holds it")
+
+    def put(page, extra):
+        return page.replace(b"</main>", extra + b"</main>", 1)
+    tpl_old = b'<script>const markup = `<form name="contact" method="POST" data-netlify="true"><input name="email"></form>`;</script>\n'
+    tpl_new = (b"<script>const markup = `<form method='POST' name='contact'><input type='hidden' name='form-name' "
+               b"value='contact' /><input name=\"email\"></form>`;</script>\n")
+    ok(classify(put(srv, tpl_old), put(reg, tpl_new), nf) == DIFF,
+       "rejects-bad: a form template fixed inside a <script> (served old, committed with the form-name input) "
+       "still differs: Netlify never rewrites script text")
+    ok(classify(put(srv, tpl_old), put(reg, tpl_old), nf) == NORMALISED,
+       "accepts-good: the same script on both sides leaves the page's real forms normalised around it")
+    up_old, up_new = (t.replace(b"<script>", b"<SCRIPT type=module>").replace(b"</script>", b"</Script >")
+                      for t in (tpl_old, tpl_new))
+    ok(classify(put(srv, up_old), put(reg, up_new), nf) == DIFF,
+       "rejects-bad: the same with the script tags in other case and attributes")
+    com_old = b'<!-- <form name="contact" method="POST" data-netlify="true"> -->\n'
+    com_new = b"<!-- <form method='POST' name='contact'><input type='hidden' name='form-name' value='contact' /> -->\n"
+    ok(classify(put(srv, com_old), put(reg, com_new), nf) == DIFF,
+       "rejects-bad: a form changed inside a comment still differs")
+    lead = b"<!-- Copyright Example -->\n"
+    ok(classify(lead + srv, lead + reg, nf) == NORMALISED,
+       "accepts-good: a comment before the doctype still opens as an HTML document")
+    ok(nf(lead + js) == lead + js, "a comment before a non-HTML file does not make it one")
 
     print("-- URL mapping --")
     base_cfg = dict(DEFAULTS, site="https://ex.test", publish_dir="site", _norm=ident, _mod=None)

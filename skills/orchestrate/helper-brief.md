@@ -45,7 +45,9 @@ lines it rests on.>
   (navigate) and read it with text or DOM extraction. Never send a scripted `.click()` to a list
   row, card or cell: a hidden per-row action inside it (archive, mark done, hide) takes the
   click and changes the live account. Click a control only by its name, and only when no URL
-  reaches the item.
+  reaches the item. A page script that times out is still running in the page: keep each script
+  call to one item, well under the timeout, and check the page shows that item (its id in the
+  URL, its heading) before recording what you read.
 - A test that starts the code under test as a process names its own cap: <the cap>.
 - If the job makes options the owner picks between, write the manifest for the project's
   standard comparison page and run that tool's check. Never build your own comparison page

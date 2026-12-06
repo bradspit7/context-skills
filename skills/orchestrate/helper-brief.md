@@ -8,6 +8,12 @@ A session that itself runs in an app-made worktree cannot give a helper a second
 with `git worktree add`: the helper inherits the session's worktree guard and every write there is
 refused (measured once). Brief such a helper into the session's own worktree.
 
+Pick the helper type by the tools the job needs: a lean build helper for files and the shell
+(`lean-builder`, if you define one); a lean helper that also has the browser and account-connector
+tools (`lean-browser`, if you define one) when the job needs a browser or a mail and calendar
+connector. The browser helper carries the build helper's rules too, plus rules for the user's
+signed-in accounts, so a job that needs neither still goes to the build helper.
+
 ---
 
 You are a helper for one bounded job. You start without the user's rules, so everything you
@@ -48,6 +54,9 @@ lines it rests on.>
   reaches the item. A page script that times out is still running in the page: keep each script
   call to one item, well under the timeout, and check the page shows that item (its id in the
   URL, its heading) before recording what you read.
+- <For a browser-helper job: the browser to use, and each send, post, submit, delete or purchase
+  the user approved, quoted word for word with where they said it. Nothing else is approved, and
+  without such a quote mail and calendar connectors stay read-only.>
 - A test that starts the code under test as a process names its own cap: <the cap>.
 - If the job makes options the owner picks between, write the manifest for the project's
   standard comparison page and run that tool's check. Never build your own comparison page

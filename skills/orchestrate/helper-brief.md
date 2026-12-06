@@ -66,7 +66,17 @@ Run from <the worktree root>, in this order; each must exit 0:
 
 ## 5. The report
 
-Your last message is the report, under 300 words (only that message reaches the main session):
+Your report goes to the main session through `SubagentHandback` when you have that tool: the call
+ends your run, so make it only after every check above. Without it, or if the call is refused, your
+last message is the report: put all of it there.
+
+While a command you started in the background is still running, ending your turn does not end
+your job: its completion notice wakes you to read its real exit status and finish every check
+above. With nothing else safe to do, end your turn with one
+line saying you are waiting, not your report. Never fill the wait with `echo waiting` or repeated
+progress reads; each call re-reads your whole context.
+
+The report, under 300 words:
 
 - DONE, DONE_WITH_CONCERNS or BLOCKED;
 - the commit sha(s) and the files changed;

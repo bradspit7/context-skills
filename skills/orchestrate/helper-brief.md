@@ -4,9 +4,15 @@ Copy everything below the line into the helper's prompt and fill every `<slot>`.
 no CLAUDE.md and sees none of this conversation, so the brief is all it knows. Delete a line that
 does not apply; never send a slot unfilled.
 
+Any worktree a session makes for a helper goes outside `<repo>/.claude/worktrees/` (where the app
+makes its own session worktrees): in a scratch folder or beside the repo. A worktree guard that
+treats every folder under that path as another session's refuses the helper's writes there, and the
+session's own, whoever made it (measured once).
+
 A session that itself runs in an app-made worktree cannot give a helper a second worktree it made
 with `git worktree add`: the helper inherits the session's worktree guard and every write there is
-refused (measured once). Brief such a helper into the session's own worktree.
+refused (measured once). Brief such a helper into the session's own worktree. Either way, the
+brief's first-write check below catches a refused worktree in one call.
 
 Pick the helper type by the tools the job needs: a lean build helper for files and the shell
 (`lean-builder`, if you define one); a lean helper that also has the browser and account-connector

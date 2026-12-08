@@ -53,7 +53,9 @@
 #      No stamp, a stamp that is not a full commit id, a commit the mirror's repository
 #      does not have, or no git: the STRAY report, unchanged, plus one line saying why the
 #      check did not run. Only a classified deletion is ever removed.
-# Always exits 0: the wrap reads the lines (CONFLICT, PARITY-FAIL), not the exit code.
+# Exits 1 when MEMORY.md index coverage fails (LOST-INDEX from a post-wrap MEMORY.md.*.bak,
+# UNINDEXED topic file, or UNREADABLE-BACKUP / UNREADABLE-INDEX; UPGRADE-NEXT 2026-12-05);
+# otherwise 0 (the wrap reads CONFLICT / PARITY-FAIL lines directly).
 # Writes ONLY inside <memory_dir> (pass 1, and pass 3's TO-LIVE copies and .sync-base) and
 # [mirror_dir] (pass 3).
 
@@ -101,6 +103,7 @@ done
 [ "$FIXED" -eq 0 ] && echo "(clean — no frontmatter trailing whitespace)"
 
 IDX="$MEMDIR/MEMORY.md"
+INDEX_BAD=0
 echo
 echo "== INDEX LINES >200 CHARS (report-only — a trim is a MOVE into the topic file, never a cut) =="
 if [ -f "$IDX" ]; then
@@ -110,6 +113,266 @@ if [ -f "$IDX" ]; then
 else
   echo "(no MEMORY.md index at $IDX)"
 fi
+
+# UPGRADE-NEXT 2026-12-05: when MEMORY.md (or a MEMORY.md*.bak backup) exists, report every
+# index line present in a MEMORY.md.<stamp>[.<n>].bak newer than the last wrap commit and
+# absent from live MEMORY.md, plus every topic *.md file in MEMDIR with no index link.
+# Runs after mirror sync when MIRROR is given so TO-LIVE updates to MEMORY.md are visible.
+check_index_coverage() {
+  local py="" c mem_arg mir_arg rc=0
+  if [ ! -e "$IDX" ] && [ ! -L "$IDX" ] && ! compgen -G "$MEMDIR/MEMORY.md"*.bak >/dev/null; then
+    # Codex review 2026-12-07: topic notes with no MEMORY.md at all are named, never silent.
+    # Report-only: a folder with no index is a state this script has always accepted (the
+    # auto-memory system writes MEMORY.md with its first note; bootstrap --verify checks it).
+    if compgen -G "$MEMDIR/*.md" >/dev/null; then
+      echo
+      echo "== INDEX COVERAGE ($MEMDIR) =="
+      echo "NO-INDEX MEMORY.md is absent: no topic note here is indexed (report-only)"
+    fi
+    return 0
+  fi
+  echo
+  echo "== INDEX COVERAGE ($MEMDIR) =="
+  for c in python py python3; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+      py="$c"; break
+    fi
+  done
+  if [ -z "$py" ]; then
+    echo "ERROR   MEMORY.md index coverage could not run: no Python 3.8+ on PATH"
+    INDEX_BAD=1
+    return 0
+  fi
+  if command -v cygpath >/dev/null 2>&1; then
+    mem_arg=$(cygpath -m "$MEMDIR")
+    mir_arg=$([ -n "$MIRROR" ] && cygpath -m "$MIRROR" || printf '')
+  else
+    mem_arg="$MEMDIR"
+    mir_arg="$MIRROR"
+  fi
+  "$py" - "$mem_arg" "$mir_arg" <<'PYEOF' || rc=$?
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.parse
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+mem_dir = sys.argv[1]
+mir_dir = sys.argv[2] if len(sys.argv) > 2 else ""
+
+REPO_BINDING = {
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+}
+git_env = {k: v for k, v in os.environ.items() if k.upper() not in REPO_BINDING}
+git_env["GIT_TERMINAL_PROMPT"] = "0"
+git_env["GIT_OPTIONAL_LOCKS"] = "0"
+
+HANDOFF_PATHS = [
+    "HANDOFF.md",
+    "context/HANDOFF.md",
+    "continuation/HANDOFF.md",
+    "continuation/context.md",
+    "CONTEXT.md",
+]
+
+MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+WIKI_LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+
+def extract_line_targets(line):
+    out = []
+    for m in MD_LINK_RE.finditer(line):
+        raw = m.group(1).strip()
+        if not raw or raw.startswith(("http://", "https://", "mailto:", "/")):
+            continue
+        tgt = raw.split("#", 1)[0]
+        if not tgt:
+            continue
+        tgt = urllib.parse.unquote(tgt).replace("\\", "/")
+        while tgt.startswith("./"):
+            tgt = tgt[2:]
+        if tgt.lower().endswith(".md"):
+            out.append(tgt.lower())
+    for m in WIKI_LINK_RE.finditer(line):
+        raw = m.group(1).strip().replace("\\", "/")
+        while raw.startswith("./"):
+            raw = raw[2:]
+        if not raw:
+            continue
+        out.append(raw.lower() if raw.lower().endswith(".md") else (raw.lower() + ".md"))
+    return out
+
+
+def parse_index_text(text):
+    file_targets = set()
+    keys = set()
+    bullets = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    for raw in text.splitlines():
+        fm = FENCE_RE.match(raw)
+        if fm:
+            tok = fm.group(1)
+            if not in_fence:
+                in_fence = True
+                fence_char = tok[0]
+                fence_len = len(tok)
+                continue
+            rest = raw[fm.end():]
+            if tok[0] == fence_char and len(tok) >= fence_len and not rest.strip():
+                in_fence = False
+            continue
+        if in_fence:
+            continue
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        line_targets = extract_line_targets(raw)
+        for t in line_targets:
+            file_targets.add(t)
+        # Every index line counts, not only `- ` bullets: a numbered entry, a link outside a list
+        # and a plain-text note are index content too (Codex review 2026-12-07, P2).
+        bkeys = []
+        if line_targets:
+            for t in line_targets:
+                bkeys.append(("file", t))
+        else:
+            norm_line = re.sub(r"\s+", " ", re.sub(r"^\s*(?:[-*+]+|\d+[.)])\s+", "", stripped))
+            if norm_line:
+                bkeys.append(("text", norm_line))
+        if bkeys:
+            keys.update(bkeys)
+            bullets.append((stripped, bkeys))
+    return file_targets, keys, bullets
+
+
+def find_last_wrap_epoch():
+    for cand in (mir_dir, mem_dir, os.getcwd()):
+        if not cand or not os.path.isdir(cand):
+            continue
+        try:
+            r = subprocess.run(
+                ["git", "-C", cand, "rev-parse", "--show-toplevel"],
+                capture_output=True, encoding="utf-8", errors="replace",
+                env=git_env, timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if r.returncode != 0 or not r.stdout.strip():
+            continue
+        top = r.stdout.strip()
+        try:
+            lg = subprocess.run(
+                ["git", "-C", top, "log", "-1", "--format=%ct", "--"] + HANDOFF_PATHS,
+                capture_output=True, encoding="utf-8", errors="replace",
+                env=git_env, timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return None, "could not query last wrap commit in %s (%s)" % (top, exc)
+        if lg.returncode != 0:
+            return None, "git log failed in %s (%s)" % (top, (lg.stderr or "").strip())
+        stamp = lg.stdout.strip()
+        return (int(stamp) if stamp.isdigit() else 0), None
+    return 0, None
+
+
+bad = False
+last_wrap_epoch, wrap_err = find_last_wrap_epoch()
+if wrap_err is not None:
+    print("UNREADABLE-WRAP %s" % wrap_err)
+    bad = True
+    last_wrap_epoch = 0
+
+idx_path = os.path.join(mem_dir, "MEMORY.md")
+live_text = ""
+if os.path.lexists(idx_path):
+    if not os.path.isfile(idx_path):
+        print("UNREADABLE-INDEX MEMORY.md is not a readable file")
+        bad = True
+    else:
+        try:
+            with open(idx_path, encoding="utf-8", errors="replace") as fh:
+                live_text = fh.read()
+        except OSError as exc:
+            print("UNREADABLE-INDEX MEMORY.md could not be read: %s" % exc)
+            bad = True
+
+live_files, live_keys, _ = parse_index_text(live_text)
+
+try:
+    entries = sorted(os.listdir(mem_dir))
+except OSError as exc:
+    print("UNREADABLE-INDEX %s could not be listed: %s" % (mem_dir, exc))
+    sys.exit(1)
+
+parsed_baks = []
+for fn in entries:
+    if not (fn.startswith("MEMORY.md.") and fn.endswith(".bak")):
+        continue
+    m_plain = re.match(r"^MEMORY\.md\.(\d{8}-\d{6})\.bak$", fn)
+    if m_plain is not None:
+        parsed_baks.append((m_plain.group(1), 0, fn))
+        continue
+    m_n = re.match(r"^MEMORY\.md\.(\d{8}-\d{6})\.(\d+)\.bak$", fn)
+    if m_n is not None:
+        parsed_baks.append((m_n.group(1), int(m_n.group(2)), fn))
+        continue
+    print("UNREADABLE-BACKUP %s -- backup filename does not match MEMORY.md.<YYYYMMDD-HHMMSS>[.<n>].bak" % fn)
+    bad = True
+
+parsed_baks.sort(key=lambda item: (item[0], item[1], item[2]))
+seen_lost = set()
+for stamp_s, _seq, fn in parsed_baks:
+    try:
+        bak_epoch = int(time.mktime(time.strptime(stamp_s, "%Y%m%d-%H%M%S")))
+    except (ValueError, OverflowError):
+        print("UNREADABLE-BACKUP %s -- invalid timestamp %s" % (fn, stamp_s))
+        bad = True
+        continue
+    if bak_epoch <= last_wrap_epoch:
+        continue
+    bpath = os.path.join(mem_dir, fn)
+    try:
+        with open(bpath, encoding="utf-8", errors="replace") as fh:
+            btext = fh.read()
+    except OSError as exc:
+        print("UNREADABLE-BACKUP %s -- could not read (%s)" % (fn, exc))
+        bad = True
+        continue
+    _, _, b_bullets = parse_index_text(btext)
+    for raw_line, bkeys in b_bullets:
+        missing_keys = [k for k in bkeys if k not in live_keys and k not in seen_lost]
+        if missing_keys:
+            seen_lost.update(missing_keys)
+            print("LOST-INDEX %s: %s" % (fn, raw_line))
+            bad = True
+
+for fn in entries:
+    if not fn.lower().endswith(".md") or fn.lower() == "memory.md":
+        continue
+    fpath = os.path.join(mem_dir, fn)
+    if not os.path.isfile(fpath):
+        continue
+    if fn.lower() not in live_files:
+        print("UNINDEXED %s -- topic file has no index link in MEMORY.md" % fn)
+        bad = True
+
+if not bad:
+    print("(clean -- all topic files indexed and no post-wrap MEMORY.md backup lines lost)")
+sys.exit(1 if bad else 0)
+PYEOF
+  if [ "$rc" -ne 0 ]; then
+    INDEX_BAD=1
+  fi
+}
 
 # git, run in the mirror's own repository. cd in a subshell rather than -C: under
 # MSYS_NO_PATHCONV (needed so <sha>:<path> reaches git verbatim) a POSIX -C path would
@@ -445,17 +708,23 @@ if [ -n "$MIRROR" ]; then
         echo "NOT-RUN deletion check: $WHY. The STRAY file(s) above are left in place."
       fi
     fi
+    check_index_coverage
     if [ "$BAD" -eq 0 ]; then
-      if [ -z "$LEFT" ]; then
-        echo "parity: OK"
-      else
+      if [ -n "$LEFT" ]; then
         echo "parity: NOT YET -- every other note is in parity; the note(s) named CONFLICT or UNKNOWN above still differ live and in the mirror (left as is)"
+      elif [ "$INDEX_BAD" -ne 0 ]; then
+        echo "parity: FAIL -- MEMORY.md index coverage incomplete (see LOST-INDEX / UNINDEXED above)"
+      else
+        echo "parity: OK"
       fi
     fi
   fi
+else
+  check_index_coverage
 fi
 
 echo
 echo "== DONE =="
 echo "If memory files get written AFTER this run (the auto-memory normalizer re-adds trailing"
 echo "whitespace on every write), re-run this before the wrap commit — it is idempotent."
+exit "$INDEX_BAD"

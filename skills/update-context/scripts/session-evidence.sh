@@ -281,9 +281,101 @@ _lost_marker_regions() {
   done
 }
 
+# Review-debt ledger check (UPGRADE-NEXT 2026-12-02 / B55): reads the authoritative ledger at
+# <git common dir>/land-build-reviews/ written by reflect-upgrades' land-build.py (2d30d396, dbe5e2a).
+# Never scans prose and never creates a competing ledger or marker contract.
+_review_debt_hygiene() {
+  local cdir rev_root rev_native py c out rc
+  cdir=$(git rev-parse --git-common-dir 2>/dev/null) || return 0
+  [ -n "$cdir" ] || return 0
+  case "$cdir" in
+    /*|[A-Za-z]:[\\/]*) rev_root="$cdir/land-build-reviews" ;;
+    *) rev_root="$(pwd)/$cdir/land-build-reviews" ;;
+  esac
+  [ -e "$rev_root" ] || [ -L "$rev_root" ] || return 0
+  if command -v cygpath >/dev/null 2>&1; then rev_native=$(cygpath -w "$rev_root"); else rev_native="$rev_root"; fi
+  if [ ! -d "$rev_root" ]; then
+    echo "THRESHOLD review-debt ledger (${rev_native//\\//}) is not a directory — cannot verify outstanding review debt"
+    return 0
+  fi
+  py=""
+  for c in python python3 py; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+      py="$c"; break
+    fi
+  done
+  if [ -z "$py" ]; then
+    echo "THRESHOLD review-debt ledger (${rev_native//\\//}) could not be checked — no Python 3.8+ on PATH"
+    return 0
+  fi
+  out=$("$py" -c '
+import json, os, sys
+from pathlib import Path
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+def clean_one_line(v):
+    return str(v).replace("\r", " ").replace("\n", " ").strip()
+def short(v):
+    s = clean_one_line(v) if v else ""
+    return s[:8] if s else "?"
+root = Path(sys.argv[1])
+try:
+    names = sorted(os.listdir(str(root)))
+except OSError as exc:
+    print("THRESHOLD review-debt ledger (%s) could not be listed (%s) — cannot verify outstanding review debt" % (root.as_posix(), clean_one_line(exc)))
+    sys.exit(0)
+owed, pending, unreadable = [], [], []
+for name in names:
+    e = root / name
+    try:
+        if not e.is_dir():
+            continue
+        state, rec = None, {}
+        for fn, st in (("done.json", "done"), ("owed.json", "owed"), ("pending.json", "pending")):
+            fp = e / fn
+            if fp.is_file():
+                rec = json.loads(fp.read_text(encoding="utf-8"))
+                if not isinstance(rec, dict):
+                    raise TypeError("its %s is not a JSON object" % fn)
+                if st == "pending" and not (rec.get("temp") and os.path.isdir(str(rec.get("temp")))):
+                    st = "lost"
+                state = st
+                break
+        if state is None:
+            raise ValueError("it holds no done.json, owed.json or pending.json")
+        if state == "done":
+            continue
+        t = rec.get("owed_epoch") if state == "owed" else rec.get("pending_epoch")
+        t = t if isinstance(t, (int, float)) and not isinstance(t, bool) else 0
+        span = "%s..%s" % (short(rec.get("base")), short(rec.get("tip")))
+        ep = e.as_posix()
+        if state == "pending":
+            pending.append((t, ep, span, "PENDING"))
+        else:
+            why = clean_one_line(rec.get("why") or "?") if state == "owed" else "VERDICT LOST"
+            owed.append((t, ep, span, why or "?"))
+    except Exception as exc:
+        unreadable.append((e.as_posix(), "%s: %s" % (type(exc).__name__, clean_one_line(exc))))
+owed.sort(key=lambda r: (r[0], r[1]))
+pending.sort(key=lambda r: (r[0], r[1]))
+for _t, ep, span, why in owed:
+    print("THRESHOLD outstanding review debt: %s (%s, %s) — promote to HANDOFF entry point as blocking (or outside closing mode adjudicate and record --claude-review <entry> OUTCOME)" % (ep, span, why))
+for _t, ep, span, _why in pending:
+    print("THRESHOLD outstanding review debt: %s (%s, PENDING) — Codex verdict unread; run land-build.py --codex-result or promote to HANDOFF entry point as blocking" % (ep, span))
+for ep, why in unreadable:
+    print("THRESHOLD unreadable review-debt ledger entry: %s (%s) — inspect ledger before committing wrap" % (ep, why))
+' "$rev_native" 2>/dev/null); rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "THRESHOLD review-debt ledger (${rev_native//\\//}) could not be checked — scanner exited $rc"
+    return 0
+  fi
+  [ -n "$out" ] && printf '%s\n' "$out"
+}
+
 # The HYGIENE scan. One definition, two entry points: the whole report's section and --hygiene (G#352).
 _hygiene_section() {
-  echo "== HYGIENE (conflict markers + frontmatter trailing whitespace + dropped marker regions in markdown, in the about-to-commit set) =="
+  echo "== HYGIENE (conflict markers + frontmatter trailing whitespace + dropped marker regions in markdown, in the about-to-commit set, + outstanding review debt) =="
   # Change set this wrap will commit = tracked-modified UNION untracked. `git diff --check` alone
   # misses untracked NEW files (the exact class that shipped a `metadata:`-trailing-space memory file
   # uncaught), so we union both. Trailing-whitespace is scoped to YAML frontmatter (between the leading
@@ -301,8 +393,103 @@ _hygiene_section() {
       [ -n "$L" ] && echo "THRESHOLD $f frontmatter trailing whitespace (line(s): $L) — strip it; fails git diff --check (the 'metadata: ' class)"
     fi
     _lost_marker_regions "$f"
-  done )
-  if [ -n "$HYG_OUT" ]; then printf '%s\n' "$HYG_OUT"; else echo "(clean — no conflict markers, frontmatter trailing whitespace or dropped marker regions in the change set)"; fi
+  done
+  _review_debt_hygiene )
+  if [ -n "$HYG_OUT" ]; then printf '%s\n' "$HYG_OUT"; else echo "(clean — no conflict markers, frontmatter trailing whitespace, dropped marker regions or outstanding review debt in the change set)"; fi
+}
+
+# Entry 10 (UPGRADE-NEXT 2026-12-02): when this session changed only context records (handoff,
+# running-log context, docket/roadmap excluding DOCKET-INBOX-*, upgrade/follow-up/self-audit lists,
+# or memory/*.md / MEMORY.md), emit the exact `bash bootstrap-laptop.sh --test --reading <files>`
+# command for Step 7 to run in place of the full quick tier. Any script, hook, rule or skill change
+# suppresses this section so the full verify-loop rule applies unchanged.
+_is_context_record_path() {
+  local p="${1#./}" b low
+  p="${p//\\//}"
+  low=$(printf '%s' "$p" | tr '[:upper:]' '[:lower:]')
+  case "$low" in
+    *.md) ;;
+    *) return 1 ;;
+  esac
+  b="${low##*/}"
+  case "$b" in
+    docket-inbox-*) return 1 ;;
+    handoff.md|handoff[-_]*.md|context.md|memory.md) return 0 ;;
+    roadmap.md|roadmap[-_]*.md|docket.md|*[-_" "]docket.md|docket[-_" "]*.md) return 0 ;;
+    upgrade-queue.md|upgrade-next.md|upgrade-notes.md|follow-ups.md|self-audit.md) return 0 ;;
+  esac
+  case "/$low" in
+    */memory/*.md) return 0 ;;
+  esac
+  return 1
+}
+
+_reading_verify_section() {
+  local last_hf all_paths p b names_raw sid low top
+  local -a names=()
+  git rev-parse --git-dir >/dev/null 2>&1 || return 0
+  # The line names `bash bootstrap-laptop.sh`, which exists only in the repo that ships it; this
+  # script runs at every project's wrap, so elsewhere the line would name a command that is not there.
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+  [ -f "$top/bootstrap-laptop.sh" ] || return 0
+  last_hf=$(git log -1 --format=%H -- HANDOFF.md 2>/dev/null || true)
+  # This session's own commits count wherever they sit (Codex review 2026-12-07, P2): in a shared
+  # checkout another session's HANDOFF commit can land after this session committed a script, and
+  # the window since the last handoff alone would then read "context records only". Each commit's
+  # Claude-Session trailer names the session that made it (wrap-completeness.py reads it the same way).
+  sid="${CLAUDE_CODE_SESSION_ID:-}"
+  all_paths=$(
+    {
+      if [ -n "$last_hf" ]; then
+        git diff --name-only --no-renames "$last_hf"..HEAD 2>/dev/null
+      fi
+      if [ -n "$sid" ]; then
+        git log -n 500 --format='%H%x09%(trailers:key=Claude-Session,valueonly,separator=%x20)' 2>/dev/null \
+          | awk -F'\t' -v s="$sid" 'index($2, s) { print $1 }' \
+          | while IFS= read -r c; do
+              git diff-tree --no-commit-id --name-only -r --no-renames "$c" 2>/dev/null
+            done
+      fi
+      git diff --name-only --no-renames HEAD 2>/dev/null
+      git diff --cached --name-only --no-renames 2>/dev/null
+      git ls-files --others --exclude-standard 2>/dev/null
+    } | sed '/^[[:space:]]*$/d' | sort -u
+  )
+  if [ -z "$all_paths" ] && [ -z "$last_hf" ] && git rev-parse --verify --quiet HEAD~1 >/dev/null 2>&1; then
+    all_paths=$(git diff --name-only --no-renames HEAD~1..HEAD 2>/dev/null | sed '/^[[:space:]]*$/d' | sort -u)
+  fi
+  [ -n "$all_paths" ] || return 0
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    if ! _is_context_record_path "$p"; then
+      return 0
+    fi
+  done <<< "$all_paths"
+  names_raw=$(
+    while IFS= read -r p; do
+      [ -n "$p" ] || continue
+      p="${p//\\//}"
+      low=$(printf '%s' "/$p" | tr '[:upper:]' '[:lower:]')
+      # A memory topic note is a context record, but no suite names one, and a --reading run whose
+      # every name is unmatched is INVALID (exit 1). MEMORY.md itself stays: suites read it.
+      case "$low" in
+        */memory/memory.md) ;;
+        */memory/*.md) continue ;;
+      esac
+      printf '%s\n' "${p##*/}"
+    done <<< "$all_paths" | sort -u
+  )
+  echo
+  echo "== READING VERIFY =="
+  if [ -z "$names_raw" ]; then
+    echo "READING VERIFY (context records only): nothing to run -- only memory notes changed, and no suite reads them by name"
+    return 0
+  fi
+  while IFS= read -r b; do
+    [ -n "$b" ] && names+=("$b")
+  done <<< "$names_raw"
+  # Each name shell-quoted (Codex review 2026-12-07, P2): `my docket.md` stays one argument.
+  echo "READING VERIFY (context records only): bash bootstrap-laptop.sh --test --reading$(printf ' %q' "${names[@]}")"
 }
 
 # The whole report. A function so one pipe can save it (see the end of this file).
@@ -343,6 +530,7 @@ else
 
   echo
   _hygiene_section
+  _reading_verify_section
 fi
 
 echo

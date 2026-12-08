@@ -13,6 +13,7 @@ scan, the relative-link re-pointing and the atomic temp-file write. Nothing is c
     ... --item "- **Done:** the old export"               one top-level list item or paragraph
     ... --sections-matching "^Pickup point" --keep-newest 3   keep the first 3, move the rest
     ... --pointer "Older sessions archived -> archive/HANDOFF-history-2026-11.md"
+    ... --standing "moved from HANDOFF 2026-11-12, each still binds"
     ... --selftest
 
 SELECTORS (each repeatable, any mix in one run)
@@ -29,8 +30,8 @@ SELECTORS (each repeatable, any mix in one run)
 THE CONTRACT (in this order; any miss stops the run)
     1. every check runs in memory and nothing is written if one fails;
     2. the moved blocks are appended verbatim to the archive under '## Rotated <date>'
-       (a new archive gets a short header; an existing one's earlier bytes are never
-       rewritten);
+       (or '## Standing rulings ...' with --standing; a new archive gets a short header;
+       an existing one's earlier bytes are never rewritten);
     3. the archive is RE-READ from disk and each block is looked for: the whole block,
        plus at least three distinctive strings from its head, middle and tail;
     4. only then is the source written without the blocks (the --pointer sentence, when
@@ -52,7 +53,10 @@ RULINGS
     briefing does not read: none). The rulings counted in the source and the archive now
     are compared, with rulings.py's own kept_as_ruling(), against those counted in the
     planned bytes. Any ruling not kept refuses the run and is printed. A source the
-    briefing would not read is treated as standing (the safe direction).
+    briefing would not read is treated as standing (the safe direction). With --standing TEXT
+    the moved blocks are appended under a '## Standing rulings ...' heading that rulings.py
+    reads as standing, and every ruling in the moved blocks must appear under that heading
+    in both the planned archive and the archive re-read from disk.
 
 LINE ENDINGS
     Bytes in, bytes out. Every source line outside a moved block keeps its exact bytes;
@@ -102,6 +106,23 @@ CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 LIST_ITEM_RE = re.compile(r"^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
 MARKER_OPEN_RE = re.compile(r"<!--\s*([A-Za-z][A-Za-z0-9_.:-]*)\s*-->")
 HOLD_RE = re.compile(r"<!--\s*rotation-hold:\s*until\s+(\S+)", re.I)
+HR_RE = re.compile(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
+TRAILING_POINTER_RE = re.compile(
+    r"^(?:[*_> \t]*)(?:[-*+][ \t]+)?(?:[*_ \t]*)(?:"
+    r"older\s+(?:pickup\s+points?|sessions?|entries|history|logs?|notes?|updates?|items?|blocks?|rulings?)\b"
+    r"|\d+\s+block\(s\)\s+rotated\b"
+    r"|archived\s+(?:pickup\s+points?|sessions?|entries|history|older)\b"
+    r"|prior\s+(?:pickup\s+points?|sessions?|entries|history)\b"
+    r"|archive(?:\s*[:\u2014-]|\s+->|\s+\u2192)"
+    r")",
+    re.I,
+)
+POINTER_REF_RE = re.compile(r"\]\(|->|\u2192|\barchive/", re.I)
+FOOTER_MARKER_RE = re.compile(
+    r"^[ \t]*<!--\s*(?:footer|trailing-footer|rotation-footer|end-sections?)\s*-->[ \t]*$",
+    re.I,
+)
+STANDING_PREFIX_RE = re.compile(r"^standing\s+rulings?\b", re.I)
 PROTECTED_NAMES = ("*WORKFLOW*", "*PIPELINE*", "*RUNBOOK*", "*PLAYBOOK*")
 PROBE_MIN = 3
 
@@ -166,14 +187,129 @@ def last_line(lines):
     return n - 1 if n > 0 and lines[n] == "" else n
 
 
-def section_span(lines, heads, k):
+def is_divider(lines, idx, after, inside):
+    """True when lines[idx] is a horizontal rule outside fences/comments (never a setext underline)."""
+    if idx <= after or idx in inside:
+        return False
+    if not HR_RE.match(rd.uncr(lines[idx])):
+        return False
+    prev = lines[idx - 1]
+    return idx - 1 == after or rd.blank(prev) or bool(LIST_ITEM_RE.match(rd.uncr(prev)))
+
+
+def is_footer_tail(lines, start, end, inside):
+    """True when the non-blank lines in lines[start..end] are a recognizable file-level
+    footer/pointer block (never ordinary section prose) or begin with an explicit footer
+    boundary comment (<!-- footer -->)."""
+    first = start
+    while first <= end and rd.blank(lines[first]):
+        first += 1
+    if first > end:
+        return False
+    if first not in inside and FOOTER_MARKER_RE.match(rd.uncr(lines[first])):
+        return True
+    i = first
+    saw_para = False
+    while i <= end:
+        if rd.blank(lines[i]):
+            i += 1
+            continue
+        p_start = i
+        while i <= end and not rd.blank(lines[i]):
+            if i in inside:
+                return False
+            i += 1
+        p_end = i - 1
+        para_first = rd.uncr(lines[p_start]).strip()
+        para_text = "\n".join(rd.uncr(lines[m]) for m in range(p_start, p_end + 1))
+        if not (TRAILING_POINTER_RE.match(para_first) and POINTER_REF_RE.search(para_text)):
+            return False
+        saw_para = True
+    return saw_para
+
+
+def trim_trailing_footer(lines, a, b, floor, inside):
+    """For the LAST section in the file (lines a..b, last sub-heading at `floor`), keep trailing
+    file-level footer/pointer lines (or an explicit <!-- footer --> boundary) in the source.
+    An ordinary internal divider followed by non-footer prose stays inside the section.
+    Returns (c, b) for the section."""
+    hr = None
+    for j in range(b, floor, -1):
+        if is_divider(lines, j, floor, inside):
+            if any(not rd.blank(lines[m]) for m in range(j + 1, b + 1)):
+                if (any(not rd.blank(lines[m]) for m in range(a + 1, j))
+                        and is_footer_tail(lines, j + 1, b, inside)):
+                    hr = j
+                break
+    if hr is not None:
+        # If a divider already precedes this section (e.g. '---' between every section), this
+        # closing '---' belongs to the moved section so the previous section's '---' stays once
+        # above the footer. Otherwise '---' is the footer's own divider and stays in the source.
+        p = a - 1
+        while p >= 0 and rd.blank(lines[p]):
+            p -= 1
+        prev_is_hr = p >= 0 and p not in inside and bool(HR_RE.match(rd.uncr(lines[p])))
+        if prev_is_hr:
+            c = hr
+            new_b = hr
+            while new_b + 1 <= b and rd.blank(lines[new_b + 1]):
+                new_b += 1
+            return c, new_b
+        new_b = hr - 1
+        c = new_b
+        while c > a and rd.blank(lines[c]):
+            c -= 1
+        return c, new_b
+
+    for j in range(b, floor, -1):
+        if j not in inside and FOOTER_MARKER_RE.match(rd.uncr(lines[j])):
+            if any(not rd.blank(lines[m]) for m in range(a + 1, j)):
+                new_b = j - 1
+                c = new_b
+                while c > a and rd.blank(lines[c]):
+                    c -= 1
+                return c, new_b
+            break
+
+    last_nonblank = b
+    while last_nonblank > floor and rd.blank(lines[last_nonblank]):
+        last_nonblank -= 1
+    tail_start = last_nonblank
+    while tail_start > floor + 1 and not rd.blank(lines[tail_start - 1]):
+        tail_start -= 1
+    if (tail_start > floor + 1 and rd.blank(lines[tail_start - 1])
+            and all(m not in inside for m in range(tail_start, last_nonblank + 1))
+            and any(not rd.blank(lines[m]) for m in range(a + 1, tail_start - 1))):
+        tail_text = "\n".join(rd.uncr(lines[m]) for m in range(tail_start, last_nonblank + 1))
+        first = rd.uncr(lines[tail_start]).strip()
+        if TRAILING_POINTER_RE.match(first) and POINTER_REF_RE.search(tail_text):
+            new_b = tail_start - 1
+            c = new_b
+            while c > a and rd.blank(lines[c]):
+                c -= 1
+            return c, new_b
+
+    c = b
+    while c > a and rd.blank(lines[c]):
+        c -= 1
+    return c, b
+
+
+def section_span(lines, heads, k, regions=()):
     """(a, c, b) of the section headed by heads[k]: first line, last non-blank, last line."""
     a, level, _t = heads[k]
     b = last_line(lines)
+    has_next = False
     for i, lv, _x in heads[k + 1:]:
         if lv <= level:
             b = i - 1
+            has_next = True
             break
+    if not has_next:
+        inside = {i for s, e in regions for i in range(s, e + 1)}
+        floor = max([a] + [i for i, _lv, _x in heads[k + 1:]])
+        c, b = trim_trailing_footer(lines, a, b, floor, inside)
+        return a, c, b
     c = b
     while c > a and rd.blank(lines[c]):
         c -= 1
@@ -239,7 +375,7 @@ def select(lines, regions, args):
         want = sel.strip()
         idx = [k for k, (i, _lv, t) in enumerate(heads)
                if t == want or rd.uncr(lines[i]).strip() == want]
-        span = one("--section %r" % sel, [section_span(lines, heads, k) for k in idx])
+        span = one("--section %r" % sel, [section_span(lines, heads, k, regions) for k in idx])
         blocks.append(("--section %r" % sel,) + span)
     starts = block_starts(lines, heads_at, end)
     for sel in args.item or []:
@@ -257,7 +393,7 @@ def select(lines, regions, args):
         order = list(reversed(idx)) if args.newest_last else idx
         for k in sorted(order[args.keep_newest:]):
             blocks.append(("--sections-matching %r (%s)" % (rx, heads[k][2]),)
-                          + section_span(lines, heads, k))
+                          + section_span(lines, heads, k, regions))
     return blocks
 
 
@@ -393,6 +529,68 @@ def ruling_loss(dc, rl, root, src_path, src_text_now, src_text_new, arch_path, a
     return lost, (src_kind, arch_kind or "not read")
 
 
+def standing_heading(text):
+    """The '## Standing rulings ...' heading line for --standing TEXT ('' when empty)."""
+    body = re.sub(r"^#{1,6}(?:[ \t]+|$)", "", text.strip()).strip()
+    if not body:
+        return ""
+    if STANDING_PREFIX_RE.match(body):
+        return "## " + body
+    if body.startswith("("):
+        return "## Standing rulings " + body
+    return "## Standing rulings %s %s" % (rd.DASH, body)
+
+
+def standing_rulings_missing(dc, rl, root, src_path, src_text_now, blocks, arch_path, arch_text,
+                             heading, heading_line):
+    """(missing, heading_ok, arch_kind): rulings in `blocks` of `src_text_now` not found as
+    standing rulings under `heading` (1-based `heading_line`) in `arch_text`."""
+    cfg = rl._snapshot(dc, *[_config_text(root, n) for n in rl.CONFIG_NAMES])
+    src_rel = _rel(src_path, root) or Path(src_path).name
+    arch_rel = _rel(arch_path, root)
+    src_kind = rl.source_kind(src_rel, cfg) if not src_rel.startswith("..") else ""
+    src_kind = src_kind or "standing"
+    arch_kind = rl.source_kind(arch_rel, cfg) if arch_rel and not arch_rel.startswith("..") else ""
+
+    moved_lines = set()
+    for _d, a, c, _b in blocks:
+        moved_lines.update(range(a + 1, c + 2))
+    src_lf = rd.lf(src_text_now)
+    moved = [r for r in rl.rulings_in_text(src_rel, src_lf)
+             if rl._counted(src_kind, r)
+             and any(ln in moved_lines for ln in (r.get("lines") or [r["line"]]))]
+
+    arch_lf = rd.lf(arch_text)
+    arch_lines = arch_lf.split("\n")
+    m_h = HEADING_RE.match(heading)
+    h_text = CLOSING_HASHES.sub("", m_h.group(2) or "").strip() if m_h else ""
+    heading_stands = bool(m_h and rl._heading_rules(h_text)
+                          and rl.STANDING_SECTION_RE.search(rl._plain(h_text)))
+    heading_ok = (heading_stands and 1 <= heading_line <= len(arch_lines)
+                  and arch_lines[heading_line - 1] == heading)
+    if not heading_ok or arch_kind not in ("archive", "standing"):
+        return moved, heading_ok, (arch_kind or "not read")
+
+    def sec_line(r):
+        sk = r.get("section_key") or ""
+        tail = sk.rsplit(":", 1)[1] if ":" in sk else ""
+        return int(tail) if tail.isdigit() else 0
+
+    under = [r for r in rl.rulings_in_text(arch_rel, arch_lf)
+             if r["line"] > heading_line and r["standing_section"]
+             and sec_line(r) >= heading_line]
+    idx = rl.build_index(under)
+    ccache = {}
+    of = rl._contrast_fn(src_rel, src_lf, ccache, src_rel)
+    nof = rl._notes_fn(src_rel, src_lf, ccache, src_rel)
+    missing = []
+    for r in moved:
+        contrast = (lambda r=r, of=of: of(r))
+        if not rl.kept_as_ruling(r, idx, contrast, nof)[0]:
+            missing.append(r)
+    return missing, heading_ok, arch_kind
+
+
 # --------------------------------------------------------------------------------------
 # Planning (pure: bytes in, planned bytes and checks out; nothing touches disk)
 # --------------------------------------------------------------------------------------
@@ -479,8 +677,12 @@ def plan(args, src_path, arch_path, src_raw, arch_raw, today, date_text):
         bodies.append(body)
         changes += ch
         unresolved += un
-    heading = "## Rotated %s %s %d block%s from %s" % (date_text, rd.DASH, len(srt),
-                                                    "" if len(srt) == 1 else "s", name)
+    standing = getattr(args, "standing", None) is not None
+    if standing:
+        heading = standing_heading(args.standing)
+    else:
+        heading = "## Rotated %s %s %d block%s from %s" % (date_text, rd.DASH, len(srt),
+                                                        "" if len(srt) == 1 else "s", name)
     chunks = []
     for body in bodies:
         chunks += [body, ""]
@@ -491,11 +693,13 @@ def plan(args, src_path, arch_path, src_raw, arch_raw, today, date_text):
                  "Blocks moved verbatim out of [`%s`](%s) by update-context's `rotate-handoff.py` "
                  "(relative links re-pointed for this directory)." % (name, back), "",
                  heading, ""] + chunks
+        heading_line = 5
         new_a_text = dest_eol.join("\n".join(block).split("\n"))
     else:
         prefix = a_text
         if prefix and not prefix.endswith("\n"):
             prefix += dest_eol
+        heading_line = prefix.count("\n") + 2
         new_a_text = prefix + dest_eol.join("\n".join(["", heading, ""] + chunks).split("\n"))
     new_arch_raw = rd.encode(new_a_text, a_bom)
 
@@ -503,7 +707,8 @@ def plan(args, src_path, arch_path, src_raw, arch_raw, today, date_text):
             "removed": removed, "new_src_raw": new_src_raw, "new_arch_raw": new_arch_raw,
             "bodies": bodies, "changes": changes, "unresolved": unresolved,
             "src_raw": src_raw, "arch_raw": arch_raw, "a_text": a_text, "new_a_text": new_a_text,
-            "dest_eol": dest_eol, "src_eol": src_eol}
+            "dest_eol": dest_eol, "src_eol": src_eol,
+            "heading": heading, "heading_line": heading_line, "standing": standing}
 
 
 def checks(pl, args):
@@ -569,6 +774,25 @@ def apply(pl, src_path, arch_path):
         back, misses = b"", ["the archive could not be re-read (%s)" % e]
     else:
         misses = probe(back, pl["arch_raw"], pl["bodies"])
+        if pl.get("standing"):
+            try:
+                back_text, _bom = rd.decode(back, arch_path.name)
+            except rd.EnvError:
+                pass
+            else:
+                dc, rl = deps()
+                root = find_root(src_path.parent)
+                missing, heading_ok, arch_kind = standing_rulings_missing(
+                    dc, rl, root, src_path, pl["text"], pl["blocks"],
+                    arch_path, back_text, pl["heading"], pl["heading_line"])
+                if not heading_ok:
+                    misses.append("the standing heading %r in the re-read archive" % pl["heading"])
+                elif arch_kind not in ("archive", "standing"):
+                    misses.append("an archive path the ruling-loss reader reads (%s)" % arch_kind)
+                if missing:
+                    misses.append("%d standing ruling(s) under %r (%s)" % (
+                        len(missing), pl["heading"],
+                        "; ".join('"%s"' % r["summary"] for r in missing[:3])))
     if misses:
         note = "the archive may hold an appended copy -- check %s" % arch_path
         try:
@@ -634,6 +858,11 @@ def run(args):
     if args.keep_newest is not None and args.keep_newest < 0:
         print("could not rotate: --keep-newest must be 0 or more", file=sys.stderr)
         return 2
+    if args.standing is not None:
+        if "\n" in args.standing or "\r" in args.standing or not standing_heading(args.standing):
+            print("could not rotate: --standing must be a single non-empty line of heading text",
+                  file=sys.stderr)
+            return 2
     try:
         today = datetime.date.fromisoformat(args.date) if args.date else datetime.date.today()
     except ValueError:
@@ -671,10 +900,22 @@ def run(args):
     results = checks(pl, args)
     results.append(("no standing ruling disappears (source read as %s, archive as %s)" % kinds,
                     not lost))
+    standing_missing = []
+    if pl.get("standing"):
+        standing_missing, heading_ok, arch_kind = standing_rulings_missing(
+            dc, rl, root, src_path, pl["text"], pl["blocks"],
+            arch_path, pl["new_a_text"], pl["heading"], pl["heading_line"])
+        standing_ok = heading_ok and arch_kind in ("archive", "standing") and not standing_missing
+        results.append((
+            "every moved ruling stands under %r in the archive (archive read as %s)"
+            % (pl["heading"], arch_kind), standing_ok))
     for label, ok in results:
         print("%s %s" % ("PASS" if ok else "FAIL", label))
     for r in lost:
         print('RULING WOULD LEAVE (%s line %d): "%s"' % (r["path"], r["line"], r["summary"]))
+    for r in standing_missing:
+        print('STANDING RULING MISSING UNDER HEADING (%s line %d): "%s"'
+              % (r["path"], r["line"], r["summary"]))
     if not all(ok for _l, ok in results):
         print("REFUSED: a check failed. Nothing was written.")
         return 1
@@ -701,6 +942,9 @@ def build_parser():
     ap.add_argument("--newest-last", action="store_true",
                     help="the newest sections are the LAST in the file (default: the first)")
     ap.add_argument("--pointer", help="one sentence left where the first moved block stood")
+    ap.add_argument("--standing", metavar="TEXT",
+                    help="append under a '## Standing rulings ...' heading so moved rulings stay "
+                         "standing in the archive (checked on the re-read archive)")
     ap.add_argument("--date", help="YYYY-MM-DD for the archive heading and the hold check "
                                    "(default: today)")
     g = ap.add_mutually_exclusive_group()

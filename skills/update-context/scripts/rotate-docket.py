@@ -171,6 +171,8 @@ ARROW, ELLIPSIS, DASH = "→", "…", "—"
 BUDGET = 220        # a stub head aims to end at or before this many characters
 HARD_MAX = 400      # and never runs past this one when no earlier point is clean
 PAIR2_MAX = 280     # the second bold pair's end is preferred only when it closes this early
+PAREN_MAX = 900     # max closing position when stepping past an early outcome parenthetical
+BARE_LEAD_STOP_RE = re.compile(r"[:\u2014\u2013]\s*\S|\)")
 
 MIN_BYTES = 600     # a closed row smaller than this stays live (see WHAT NEVER MOVES)
 
@@ -499,6 +501,34 @@ def balanced(s):
     return not left, left
 
 
+def extend_past_paren(head, chosen, eligible):
+    """When `within` stopped at a bare status/date lead (no outcome or title yet) right before an
+    early parenthetical that closes past BUDGET, step past the parenthetical to keep both the
+    outcome in parentheses and the row's title."""
+    p, bold_open, _ = chosen
+    if p >= BUDGET // 2 or BARE_LEAD_STOP_RE.search(head[:p].rstrip("*_ \t")):
+        return chosen
+    if not head[p:].lstrip().startswith("("):
+        return chosen
+    after = [t for t in eligible if t[0] > p]
+    if not after or after[0][0] > PAREN_MAX:
+        return chosen
+    p_close = after[0][0]
+    if bold_open:
+        for t in after:
+            if t[0] > p_close + PAIR2_MAX:
+                break
+            if not t[1]:
+                if t[0] == p_close and head[p_close:].lstrip().startswith(("\u2014", "\u2013", "--", ":")):
+                    break
+                return t
+    tail = [t for t in after if t[0] <= p_close + BUDGET]
+    sent = [t for t in tail if t[2] and t[0] > p_close]
+    if sent:
+        return sent[0]
+    return tail[-1] if tail else after[0]
+
+
 def stub_head(head, block=None):
     """The start of a row's head, cut where markdown is closed, with an open bold closed. `block` is
     the head and the lines that carry it on, where an emphasis that the head opens may close."""
@@ -521,10 +551,15 @@ def stub_head(head, block=None):
         if sentence:
             chosen = sentence[-1]
         elif within:
-            chosen = within[-1]
+            chosen = extend_past_paren(head, within[-1], eligible)
         else:
-            beyond = [t for t in eligible if t[0] <= HARD_MAX]
-            chosen = beyond[0] if beyond else None
+            lead = (min_keep, head[:min_keep].count("**") % 2 == 1, False)
+            ext = extend_past_paren(head, lead, eligible)
+            if ext is not lead:
+                chosen = ext
+            else:
+                beyond = [t for t in eligible if t[0] <= HARD_MAX]
+                chosen = beyond[0] if beyond else None
     if chosen is None:                          # nothing clean: keep just the id and marker
         cut = min_keep
         bold_open = head[:cut].count("**") % 2 == 1
@@ -3313,6 +3348,32 @@ def selftest():
                "stub head: never ends inside a quotation (%s)" % h5[-40:])
         h6, _t = stub_head("- **#17** ✅ **DONE: a 24\" monitor " + "word " * 60 + "**")
         expect(len(h6) > 60, "stub head: an inch mark (24\") opens no quotation")
+        # A real #115 shape: long parenthesised outcome directly after CLOSED <date>,
+        # followed by ' — [TAG] <title>.**'. Cutting before '(' would drop outcome and title.
+        h8, _t = stub_head(
+            "**#115 ✅ CLOSED 2026-11-12 (post-deploy battery sub-session, `PC`: "
+            "post-deploy battery green " + DASH + " sentinel `-v14` 302, arms 2-6 as expected, "
+            "arm 7 parity 124 of 124 match at `b06cc55`, arm 8 zombies 0; the live homepage "
+            "carries `<style id=\"home-bar-labels\">`, its gold labels paint 5.04:1 at their "
+            "lowest and the menu row stays one line at 1440 in Chrome and WebKit) " + DASH
+            + " [A11Y/CONTRAST] The homepage menu's gold labels are under the contrast "
+            "minimum.** *The Program* and *Assessment* paint at **4.11:1**.")
+        expect(balanced(h8)[0] and "(post-deploy battery sub-session," in h8
+               and "Chrome and WebKit)" in h8
+               and "gold labels are under the contrast minimum.**" in h8
+               and "*The Program*" not in h8,
+               "stub head: an early long parenthetical keeps outcome and title")
+        h9, _t = stub_head(
+            "**#116 ✅ CLOSED 2026-11-12 (" + "outcome words " * 25 + ")** " + DASH
+            + " [TAG] Plain title after bold outcome. Extra body sentence.")
+        expect(balanced(h9)[0] and "[TAG] Plain title after bold outcome." in h9
+               and "Extra body sentence" not in h9,
+               "stub head: bold closing on ')' before '—' still keeps the title sentence")
+        h10, _t = stub_head(
+            "**#117 ✅ CLOSED 2026-11-12 (" + "very long runaway parenthetical " * 40
+            + ") " + DASH + " [TAG] Title.**")
+        expect(balanced(h10)[0] and len(h10) < 60,
+               "stub head: a runaway parenthetical past PAREN_MAX still stops before '('")
         (tmp / "c" / "archive").mkdir(parents=True)
         (tmp / "c" / "a").mkdir()
         out, ch, un = rewrite_links("[a](nowhere.md) [[G#87]](a) [x](https://e.x/y.md)",

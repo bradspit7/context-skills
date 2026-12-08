@@ -4,6 +4,9 @@ Copy everything below the line into the helper's prompt and fill every `<slot>`.
 no CLAUDE.md and sees none of this conversation, so the brief is all it knows. Delete a line that
 does not apply; never send a slot unfilled.
 
+If you keep a routing table for a second model's helper, pick the route from it first: a reading or
+analysis job may go there instead of to a helper briefed from this template.
+
 Any worktree a session makes for a helper goes outside `<repo>/.claude/worktrees/` (where the app
 makes its own session worktrees): in a scratch folder or beside the repo. A worktree guard that
 treats every folder under that path as another session's refuses the helper's writes there, and the

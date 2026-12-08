@@ -25,7 +25,16 @@ conversation, one edit and a lookup stay here. A main session re-reads its whole
 call, and a lean helper does not. Measured over two weeks of one user's sessions, jobs of 10 or
 more held 97% of what handing out saves, and handing out a job under 5 calls cost more than it saved.
 
-- **A lean helper is the default:** `lean-reader` to read; when a reader needs a shell,
+- **Pick the route first, if you keep a routing table** for a second model's helper (another
+  vendor's agent CLI, run read-only through a wrapper that holds its budget): a bounded reading or
+  analysis job (trace how something works, analyze logs or records, draft tests, public research,
+  challenge a plan or diagnosis) can go there in the background and come back answer first, then its
+  evidence (every file and line it opened, every command and its result, what it could not check),
+  so you open only the lines you act on. Hard limits come first: a job that needs a browser, the
+  user's sign-ins, a connector or the user mid-job, or that writes instruction, memory or skill text,
+  or touches personal data, money or keys, stays here. Record whether each answer was used as is,
+  corrected or rejected, or the table never learns.
+- **Otherwise a lean helper is the default:** `lean-reader` to read; when a reader needs a shell,
   `Explore` or `Plan` with an explicit `model`, told to read every file it judges in full;
   a lean build agent in its own worktree to edit (`lean-builder`, if you define one). Never
   `general-purpose` where a lean type fits: it started at a median 130K tokens, the lean types

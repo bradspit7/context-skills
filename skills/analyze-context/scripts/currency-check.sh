@@ -628,6 +628,9 @@ SIB_GITC_RE="^[[:space:]]*git[[:space:]]+-C[[:space:]]+${SIB_PATH_RE}[[:space:]]
 # target, which says could not check (the visible direction), while a no-value option wrongly listed here would
 # swallow a real target and answer with the upstream's count, so add only options that require one.
 SIB_PULL_VALUE_OPTS=" --depth --deepen --shallow-since --shallow-exclude -j --jobs --upload-pack -o --server-option --negotiation-tip --refmap -s --strategy -X --strategy-option --cleanup "
+# Guarded pulls declare one checkout per continuation line. Parse as data, never shell.
+SIB_SYNC_RE="^[[:space:]]*--sync-repo[[:space:]]+${SIB_PATH_RE}([[:space:]].*)?\$"
+SIB_GUARD="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../../device-sync/scripts/guarded-pull.py"
 SIB_MAX=8
 
 # One sibling, in a subshell that cds into it (never `git -C` with a /c/... path: MSYS rewrites it).
@@ -637,13 +640,21 @@ _sib_check() {   # $1 = the path as written, $2 = its folder, $3 = the fetch bou
   (
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_NAMESPACE GIT_PREFIX
     cd "$2" 2>/dev/null || { echo "SIBLING $1: could not check -- no such folder"; exit 0; }
+    if [ "$#" -gt 3 ]; then
+      # Preserve the prior tracking tip on a rewind, including during a briefing.
+      python "$SIB_GUARD" --check-remote "$3" --sync-repo . "$4" "$5" "$6" </dev/null >/dev/null 2>&1 || {
+        echo "SIBLING $1: could not check -- verify declared target, fetch and history"; exit 0
+      }
+    fi
     b=$(git symbolic-ref --quiet --short HEAD 2>/dev/null) || { echo "SIBLING $1: could not check -- detached HEAD"; exit 0; }
     # The remote is decided BEFORE fetching: no upstream, no fetch.
     r=$(git config "branch.$b.remote" 2>/dev/null)
     if [ -z "$r" ] || [ -z "$(git config "branch.$b.merge" 2>/dev/null)" ]; then
       echo "SIBLING $1: could not check -- no upstream for $b"; exit 0
     fi
-    if [ -n "$SIB_HAVE_TIMEOUT" ]; then
+    if [ "$#" -gt 3 ]; then
+      rc=0  # The guard already fetched this one declared branch.
+    elif [ -n "$SIB_HAVE_TIMEOUT" ]; then
       GIT_TERMINAL_PROMPT=0 timeout "$3" git fetch --quiet "$r" </dev/null >/dev/null 2>&1; rc=$?
     else
       # No `timeout` command: a watchdog polls the background fetch and kills it at the bound.
@@ -664,7 +675,7 @@ _sib_check() {   # $1 = the path as written, $2 = its folder, $3 = the fetch bou
 }
 
 emit_sibling_repos() {
-  local root self line raw shown pre rest dir cdir wdir why s dup t a args skip explicit n=0 more=0 hdr="" seen=() words=() SIB_HAVE_TIMEOUT=""
+  local root self line raw shown pre rest dir cdir wdir why s dup t a args skip explicit n=0 more=0 hdr="" seen=() words=() identity=() SIB_HAVE_TIMEOUT=""
   root=$(git rev-parse --show-toplevel 2>/dev/null) || root=$(pwd)
   [ -f "$root/CLAUDE.md" ] || return 0
   t=${CURRENCY_SIBLING_TIMEOUT:-15}
@@ -676,13 +687,21 @@ emit_sibling_repos() {
   self=$(cd "$root" 2>/dev/null && s=$(git rev-parse --git-common-dir 2>/dev/null) && cd "$s" && pwd -P)
   while IFS= read -r line || [ -n "$line" ]; do
     line=${line%$'\r'}
-    if [[ $line =~ $SIB_CD_RE ]] || [[ $line =~ $SIB_GITC_RE ]]; then raw=${BASH_REMATCH[1]}; else continue; fi
+    identity=()
+    if [[ $line =~ $SIB_CD_RE ]] || [[ $line =~ $SIB_GITC_RE ]]; then
+      raw=${BASH_REMATCH[1]}; args=${BASH_REMATCH[2]}
+    elif [[ $line =~ $SIB_SYNC_RE ]]; then
+      raw=${BASH_REMATCH[1]}; args=""
+      read -r -a words <<< "${BASH_REMATCH[2]}"
+      identity=("${words[0]:-}" "${words[1]:-}" "${words[2]:-}")
+    else
+      continue
+    fi
     # What follows `pull`: a flag is fine (with its value, SIB_PULL_VALUE_OPTS), and so is a command chained
     # after it (`;`, `&&`, `|`, glued to the last word or not), but a remote or branch named
     # on the line is a target the gate does not check. That line says could not check, never the configured
     # upstream's count for a pull that goes somewhere else.
     explicit=""; skip=""
-    args=${BASH_REMATCH[2]}
     args=${args%%[;&|]*}   # a command chained after the pull ends it, whether or not a space comes first
     read -r -a words <<< "$args"
     for a in ${words[@]+"${words[@]}"}; do
@@ -705,6 +724,7 @@ emit_sibling_repos() {
       '${HOME}/'*) pre=$HOME; rest=${rest:7} ;;
     esac
     why=""; dir=""; cdir=""
+    [ "${#identity[@]}" -eq 0 ] || explicit="checked ${identity[*]}"
     case "$rest" in *'$'*) why="the path uses a shell variable the gate does not expand" ;; esac
     if [ -z "$why" ]; then
       dir=$pre$rest
@@ -734,7 +754,7 @@ emit_sibling_repos() {
         fi
       fi
     fi
-    [ -z "$why" ] && [ -n "$explicit" ] && why="the pull names its own remote or branch, which the gate does not check"
+    [ -z "$why" ] && [ "$explicit" = 1 ] && why="the pull names its own remote or branch, which the gate does not check"
     if [ "$n" -ge "$SIB_MAX" ]; then more=$((more + 1)); continue; fi
     n=$((n + 1))
     if [ -z "$hdr" ]; then
@@ -748,7 +768,7 @@ emit_sibling_repos() {
     if [ -n "$why" ]; then
       echo "SIBLING $shown: could not check -- $why"
     else
-      _sib_check "$shown" "$dir" "$t"
+      _sib_check "$shown" "$dir" "$t" ${identity[@]+"${identity[@]}"}
     fi
   done < "$root/CLAUDE.md"
   [ "$more" -gt 0 ] && echo "SIBLING REPOS: could not check $more more (the gate checks at most $SIB_MAX sibling repos)"

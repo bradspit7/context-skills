@@ -119,15 +119,14 @@ echo
 echo "== SESSION-START HINT (CLAUDE.md headings; a HINT, not authoritative -- verify against the doc body) =="
 # Anchored at heading start so incidental wording (e.g. a 'Coordination feed
 # (auto-surfaced at session start)' heading) does not register as a bootstrap
-# section. The skill still reads the doc to find the real commands, and always
-# falls back to git pull, so a miss here never skips the pull.
+# section. Check the documented targets even when no heading matches.
 HIT=""
 for cm in CLAUDE.md .claude/CLAUDE.md context/CLAUDE.md; do
   [ -f "$cm" ] || continue
   M=$(grep -inE '^#+[[:space:]]*(session[ -]?start|bootstrap|fresh[ -]?(clone|laptop)|getting started|setup|run before)' "$cm" 2>/dev/null | head -3)
   if [ -n "$M" ]; then HIT="yes"; printf '%s\n' "$M" | sed "s|^|  $cm: |"; fi
 done
-[ -z "$HIT" ] && echo "none (no session-start/bootstrap heading; Step 1 falls back to git pull)"
+[ -z "$HIT" ] && echo "none (no session-start/bootstrap heading; check the documented targets before any pull)"
 
 echo
 echo "== BOOTSTRAP SCRIPT =="

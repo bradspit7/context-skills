@@ -11,6 +11,7 @@ bold span.)
     python ~/.claude/skills/update-context/scripts/rotate-docket.py --apply      write
     ... --docket continuation/memory/roadmap.md    when a project has several docket files
     ... --row '#275' --from '<text>' --until '<text>' --summary-file <file>    one open row's span
+    ... --row '#275' --from '<text>' --until-end --summary-file <file>         to the row's end
     ... --open-history [--row '#275'] [--keep 2]   older dated updates of open rows
     ... --selftest
 
@@ -23,9 +24,11 @@ AN OPEN ROW'S HISTORY (two modes; everything else below is the closed-row mode)
     it already holds one). The pointer is not a stub and the archive gets no row id, so the row
     still rotates when it closes.
 
-    --row ... --summary-file moves the span from the --from text up to the --until text. Each must
-    be in the row exactly once. --until is exclusive: the natural end of a span is the start of
-    the next text the row keeps. When --until opens a list item or a marked line, the span ends at
+    --row ... --summary-file moves the span from the --from text up to the --until text (or
+    through the end of the row with --until-end). Each named text must be in the row exactly once.
+    --until is exclusive: the natural end of a span is the start of the next text the row keeps;
+    --until-end takes the span to the row's end instead (for rows that prepend new updates at the
+    top so the oldest text sits last). When --until opens a list item or a marked line, the span ends at
     the end of the line before it, so that item keeps its list mark. The summary file holds the one
     line that takes the span's place. It refuses (exit 1, nothing written): a text found twice or
     not at all, --until before --from, a row id that is missing, on two rows, closed, a stub or of
@@ -1305,18 +1308,19 @@ def item_lines(ctx, body):
     return out
 
 
-def select_span(ctx, row_id, frm, until, summary):
-    """The one rotation of a named span. --until is exclusive: its own text stays in the row."""
+def select_span(ctx, row_id, frm, until, summary, until_end=False):
+    """The one rotation of a named span. --until is exclusive: its own text stays in the row;
+    --until-end runs the span through the end of the row."""
     i, r, a, c, body = pick_row(ctx, row_id)
     s = find_once(body, frm, "--from", r["id"])
-    e = find_once(body, until, "--until", r["id"])
+    e = len(body) if until_end else find_once(body, until, "--until", r["id"])
     if e < s:
         raise Refused("the --until text comes before the --from text in %s" % r["id"])
     if e < s + len(frm):
         raise Refused("the --until text starts inside the --from text in %s" % r["id"])
     if s < MIN_KEEP_RE.match(body).end():
         raise Refused("the span would take the id and marker of %s" % r["id"])
-    opened = [x for x in item_lines(ctx, body) if s < x <= e]
+    opened = [] if until_end else [x for x in item_lines(ctx, body) if s < x <= e]
     if opened:
         ls = body.rfind("\n", 0, e) + 1
         if ls != opened[-1] or not is_prefix(ctx.dc, body[ls:e]):
@@ -1325,6 +1329,8 @@ def select_span(ctx, row_id, frm, until, summary):
         e = len(body[:ls].rstrip())             # the item's own line, mark and all, stays
         if e < s + len(frm.rstrip()):
             raise Refused("the --until item starts inside the --from text in %s" % r["id"])
+    if not body[s:e].strip():
+        raise Refused("the span holds no text to move in %s" % r["id"])
     problem = cut_problem(body, s, e)
     if problem:
         raise Refused("the span starts or ends inside open markdown (%s)" % problem)
@@ -2050,8 +2056,9 @@ def run(args):
         ctx = open_context(dc, rl, docket_raw, docket_path, archive_path, root, docket_rel)
         if args.mode == "span":
             summary = read_summary(args.summary_file)
+            until = None if args.until_end else lf(args.until_text)
             select = lambda ctx: ([select_span(ctx, args.row, lf(args.from_text),
-                                               lf(args.until_text), summary)], {}, [], [])
+                                               until, summary, until_end=args.until_end)], {}, [], [])
         else:
             select = lambda ctx: select_history(ctx, args.row, args.keep or KEEP)
         pl = plan_open(ctx, select, archive_path=archive_path, archive_raw=archive_raw,
@@ -2252,6 +2259,8 @@ def main(argv=None):
                    help="where the span starts: text the row holds exactly once")
     o.add_argument("--until", dest="until_text", metavar="TEXT",
                    help="where the span stops: this text stays in the row")
+    o.add_argument("--until-end", action="store_true",
+                   help="run the span to the end of the row (instead of --until)")
     o.add_argument("--summary-file", metavar="FILE", help="the one line the span leaves behind")
     o.add_argument("--open-history", action="store_true",
                    help="move older dated updates of every open row, or of --row")
@@ -2275,17 +2284,21 @@ def mode_of(args, error):
     """'closed', 'span' or 'history'. A flag of one mode beside another's is a usage error."""
     span = {"--from": args.from_text, "--until": args.until_text,
             "--summary-file": args.summary_file}
+    until_end = getattr(args, "until_end", False)
     if args.open_history:
         mode = "history"
-        given = [k for k, v in span.items() if v is not None]
+        given = [k for k, v in span.items() if v is not None] + (["--until-end"] if until_end else [])
         if given:
             error("--open-history finds its own text: drop %s" % ", ".join(given))
-    elif args.row is not None or any(v is not None for v in span.values()):
+    elif args.row is not None or until_end or any(v is not None for v in span.values()):
         mode = "span"
-        missing = [k for k, v in dict(span, **{"--row": args.row}).items() if not v]
+        if until_end and args.until_text is not None:
+            error("give --until TEXT or --until-end, not both")
+        req = {k: v for k, v in span.items() if not (until_end and k == "--until")}
+        missing = [k for k, v in dict(req, **{"--row": args.row}).items() if not v]
         if missing:
-            error("a span needs --row, --from, --until and --summary-file (missing or empty: %s); "
-                  "or use --open-history" % ", ".join(missing))
+            error("a span needs --row, --from, --until (or --until-end) and --summary-file "
+                  "(missing or empty: %s); or use --open-history" % ", ".join(missing))
     else:
         mode = "closed"
     if args.keep is not None and (mode != "history" or args.keep < 1):
@@ -2358,6 +2371,13 @@ def selftest_open(expect, dc, rl, tmp):
         ("history: --keep 0", ["--open-history", "--keep", "0"]),
         ("closed: --keep", ["--keep", "2"]),
         ("closed: --until", ["--until", "Two"]),
+        ("span: --until with --until-end", ["--row", "#1", "--from", "One", "--until", "Two",
+                                            "--until-end"] + summary),
+        ("span: empty --until with --until-end", ["--row", "#1", "--from", "One", "--until", "",
+                                                  "--until-end"] + summary),
+        ("span: --until-end missing --summary-file", ["--row", "#1", "--from", "One", "--until-end"]),
+        ("span: --until-end alone", ["--until-end"]),
+        ("history: --until-end", ["--open-history", "--until-end"]),
     ]
     for label, args in usage:
         before = files(s0)
@@ -2473,6 +2493,57 @@ def selftest_open(expect, dc, rl, tmp):
     rc2, out2 = cli(root)
     expect(rc == 0 and row.endswith(PTR) and rc2 == 0 and "rotating:    1  #40" in out2,
            "closing later: a pointer that ends the row's first line is no stub")
+
+    # ---- --until-end: span through the row's end, keeping every --until refusal
+    def span_end(root, rid, frm, *more):
+        return cli(root, "--row", rid, "--from", frm, "--until-end", "--summary-file",
+                   str(root / "summary.txt"), *more)
+
+    ue_doc = (
+        "# Docket\n\n"
+        "- **#70** " + OPEN + "prepended row.** **2026-12-05:** newest stays. "
+        "**2026-11-20:** older one (see [notes](notes.md)). **2026-11-10:** oldest at row end.\n"
+        "- **#71** " + OPEN + "multi-item row.** Head stays.\n"
+        "  - **2026-12-05:** newest sub-item stays.\n"
+        "  - **2026-11-18:** older sub-item one moves.\n"
+        "  - **2026-11-02:** oldest sub-item two moves.\n"
+        "- **#72** " + OPEN + "ruled tail.** **2026-12-05:** newest. **2026-11-01:** Do not re-propose dark header.\n"
+        "- **#73** " + OPEN + "decision tail.** **2026-12-05:** newest. **2026-11-01:** The owner chose CSV only.\n"
+        "- **#74** " + OPEN + "bold cut.** **2026-12-05: open bold across cut** tail.\n"
+        "- **#75** ✅ **DONE 2026-12-01 " + DASH + " closed.** Old tail.\n"
+        "- **#76** \U0001F7E1 **OPEN.** " + ELLIPSIS + " **[full row " + ARROW
+        + " `archive/roadmap-closed-2026-09.md`](archive/roadmap-closed-2026-09.md)**\n"
+        "- **#77** ⛔ **WONT " + DASH + " unclear.** Old tail.\n"
+        "- **#78** [NOTE] \U0001F7E1 One part. Old tail.\n"
+    )
+    sue = make("until-end", ue_doc)
+    before_ue = files(sue)
+    for label, (rid, f), needle in [
+            ("a standing ruling inside the span", ("#72", "**2026-11-01:**"), "standing ruling"),
+            ("an owner decision inside the span", ("#73", "**2026-11-01:**"), "standing decision"),
+            ("a cut inside an open bold", ("#74", "across cut**"), "(bold)"),
+            ("the row's own id and marker", ("#70", "- **#70**"), "id and marker"),
+            ("text that holds the row's open state", ("#78", "\U0001F7E1 One part."), "no longer read as the same rows"),
+            ("a closed row", ("#75", "Old tail."), "#75 is closed"),
+            ("a stub", ("#76", "full row"), "#76 is a stub"),
+            ("a row of unclear state", ("#77", "Old tail."), "no clear open state"),
+            ("missing --from text", ("#70", "No such text"), "not in #70")]:
+        rc, out = span_end(sue, rid, f, "--apply")
+        expect(rc == 1 and needle in out and "REFUSED" in out and files(sue) == before_ue,
+               "until-end refuses: %s" % label)
+    rc, out = span_end(sue, "#70", "**2026-11-20:**", "--apply")
+    expect(rc == 0 and "**2026-12-05:** newest stays. Two tries, in the archive. " + PTR + "\n" in text(sue)
+           and "**2026-11-20:**" not in text(sue)
+           and "**2026-11-20:** older one (see [notes](../notes.md)). **2026-11-10:** oldest at row end.\n"
+           in text(sue, HIST),
+           "until-end: moves a single-line row's tail updates, re-points links and leaves one pointer")
+    rc, out = span_end(sue, "#71", "  - **2026-11-18:**", "--apply")
+    expect(rc == 0
+           and "  - **2026-12-05:** newest sub-item stays.\n  - Two tries, in the archive. " + PTR + "\n" in text(sue)
+           and "**2026-11-18:**" not in text(sue) and "**2026-11-02:**" not in text(sue)
+           and "  - **2026-11-18:** older sub-item one moves.\n  - **2026-11-02:** oldest sub-item two moves.\n"
+           in text(sue, HIST),
+           "until-end: moves multiple trailing sub-items of an open row")
 
     # ---- what a span may not take
     held = ("# D\n\n## Ruled out (owner rulings)\n\n"

@@ -1921,7 +1921,10 @@ class Project(object):
         this repository; `sha` is the commit that introduced the line ("" when it is not committed yet).
         A phrase of fewer than ACK_MIN_WORDS words or ACK_MIN_TOKENS distinctive ones names no one ruling,
         and an ack whose line git cannot date cannot be bound to a change: each withdraws nothing, and
-        self.ack_notes says so."""
+        self.ack_notes says so. A line blame gives to the working tree is new only when HEAD holds no copy
+        of its comment: a wrap that moves an old ack or re-saves its file with other line endings has not
+        written it, so it takes the date of HEAD's copy (`also`: further copies' commits; _ack_after), and
+        when HEAD cannot be read it withdraws nothing (review ag4, B1)."""
         if self._acks is None:
             self._acks = []
             for p in self.standing:
@@ -1938,7 +1941,7 @@ class Project(object):
                                               'dated: it withdraws nothing' % (_cut(raw, 0, 60), where))
                     else:
                         found.append({"phrase": phrase, "text": raw, "rel": self.rel(p),
-                                      "line": int(where.rsplit(":", 1)[1])})
+                                      "line": int(where.rsplit(":", 1)[1]), "comment": _ack_comment(text, m)})
                 if found:
                     shas = _blame_shas(self, self.rel(p), [a["line"] for a in found])
                     for a in found:
@@ -1948,6 +1951,21 @@ class Project(object):
                         else:
                             self.ack_notes.append('ack "%s" at %s:%d could not be dated (git blame): it withdraws '
                                                   'nothing this run' % (_cut(a["text"], 0, 60), a["rel"], a["line"]))
+            fresh = [a for a in self._acks if a["sha"] == ""]
+            if fresh:
+                try:
+                    old = _head_ack_shas(self, {a["comment"] for a in fresh})
+                except ValueError as error:
+                    for a in fresh:
+                        self._acks.remove(a)
+                        self.ack_notes.append('ack check incomplete at %s:%d: "%s" is not committed, and HEAD could not '
+                                              'be read to tell a new acknowledgement from a moved or re-saved one (%s): '
+                                              'it withdraws nothing this run' % (a["rel"], a["line"], _cut(a["text"], 0, 60),
+                                                                                 error))
+                else:
+                    for a in fresh:
+                        if old.get(a["comment"]):
+                            a["sha"], a["also"] = old[a["comment"]][0], old[a["comment"]][1:]
         return self._acks
 
     def cited(self, r):
@@ -2046,15 +2064,19 @@ def _blame_dates(proj, rel, lines):
     return got
 
 
-def _blame_shas(proj, rel, lines):
+def _blame_shas(proj, rel, lines, rev=None):
     """{line: the commit that introduced it, '' when not committed yet} from ONE git blame of the
     working-tree file. A file git does not track yet is all uncommitted; a line blame could not date is
     missing (an ack on it is not bound to anything, so it clears nothing)."""
     args = ["blame", "--line-porcelain"]
     for n in sorted(set(lines)):
         args += ["-L", "%d,%d" % (n, n)]
+    if rev is not None:
+        args.append(rev)
     out, _e = _git(proj.root, args + ["--", rel], timeout=BLAME_TIMEOUT)
     if out is None:
+        if rev is not None:
+            raise ValueError("git blame %s:%s: %s" % (rev, rel, _e))
         tracked, _e = _git(proj.root, ["ls-files", "--", rel])
         return {n: "" for n in lines} if tracked is not None and not tracked.strip() else {}
     got = {}
@@ -2065,19 +2087,211 @@ def _blame_shas(proj, rel, lines):
     return got
 
 
-def _ack_after(proj, a, sha, cache):
-    """True when ack `a` was written in the same change as the removal commit `sha` made (None: a
-    working-tree removal) or later. An ack never clears a removal made after it: that is how one comment
-    silently withdrew every later drop sharing its phrase (review FK-HIST#6)."""
-    if a["sha"] == "":
-        return True                     # not committed yet: written with, or after, any removal
-    if sha is None:
-        return False                    # a committed ack predates a removal still in the working tree
-    key = (sha, a["sha"])
+def _checked_git(root, args):
+    out, error = _git(root, args)
+    if out is None:
+        raise ValueError("git %s: %s" % (" ".join(args), error))
+    return out
+
+
+def _tree_objects(root, rev, paths=None):
+    """List blob IDs for literal paths, or the complete tree when sources can have moved."""
+    args = (["ls-tree", "-r", "-z", "--full-tree", rev] if paths is None else
+            ["ls-tree", "-z", rev, "--"] + [":(literal)" + p for p in paths])
+    listing = _checked_git(root, args)
+    objects = {}
+    for entry in listing.split("\0"):
+        if entry:
+            header, rel = entry.split("\t", 1)
+            _mode, kind, oid = header.split()
+            if paths is None and kind == "commit":
+                continue  # a submodule has its own history
+            if kind != "blob" or (paths is not None and rel not in paths):
+                raise ValueError("unexpected entry in %s: %s" % (rev, rel))
+            objects[rel] = oid
+    return objects
+
+
+def _tree_texts(root, rev, paths):
+    """Map literal paths to text or verified absence (None). A failed tree/blob read raises."""
+    texts = dict.fromkeys(paths)
+    objects = _tree_objects(root, rev, texts)
+    got = _blobs(root, objects.values())
+    for rel, oid in objects.items():
+        texts[rel] = got.get(oid)
+        if texts[rel] is None:
+            raise ValueError("could not read blob %s:%s" % (rev, rel))
+    return texts
+
+
+def _is_ancestor(proj, older, newer, cache):
+    key = ("ancestor", older, newer)
     if key not in cache:
-        out, _e = _git(proj.root, ["merge-base", "--is-ancestor", sha, a["sha"]])
-        cache[key] = out is not None
+        # An empty successful result proves ancestry. Any Git failure is a separate outcome.
+        out = _checked_git(proj.root, ["rev-list", "-1", older, "^" + newer])
+        cache[key] = not out.strip()
     return cache[key]
+
+
+def _parent_sources(proj, parent, cache):
+    """The sources this revision actually reads, including declarations and standing archives."""
+    key = ("parent_sources", parent)
+    if key not in cache:
+        texts = _tree_texts(proj.root, parent, CONFIG_NAMES)
+        cfg = _snapshot(proj.dc, *(texts[n] for n in CONFIG_NAMES))
+        files = []
+        for rel, oid in _tree_objects(proj.root, parent).items():
+            kind = source_kind(rel, cfg)
+            if kind:
+                files.append((rel, kind, oid))
+        cache[key] = cfg, files
+    return cache[key]
+
+
+def _parent_carries(proj, parent, r, cache):
+    """A move between standing files is not a removal. Reuse unchanged copies across revisions."""
+    _, files = _parent_sources(proj, parent, cache)
+    missing = [oid for rel, kind, oid in files if (rel, kind, oid) not in cache]
+    got = _blobs(proj.root, missing)
+    for rel, kind, oid in files:
+        key = (rel, kind, oid)
+        if key not in cache:
+            text = got.get(oid)
+            if text is None:
+                raise ValueError("could not read blob %s:%s" % (parent, rel))
+            cache[key] = build_index([x for x in rulings_in_text(rel, text) if _counted(kind, x)])
+        kept, _missing = kept_as_ruling(r, cache[key], r.get("_contrast"), r.get("_old_notes"))
+        if kept:
+            return True
+    return False
+
+
+def _side_removal(proj, parent, carries, r, cache):
+    """Most recent first-parent transition from carrying to absent on this side of the fork."""
+    key = ("side_changes", parent, tuple(carries))
+    if key not in cache:
+        # Inspect every changed path. A move and a later drop can touch disjoint sets of files.
+        args = ["log", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--raw",
+                "-z", "--no-color", "--no-show-signature", "--format=%x1e%H%x1f%P", parent, "--not", *carries, "--"]
+        cache[key] = _raw_records(_checked_git(proj.root, args))
+    cfg, _ = _parent_sources(proj, parent, cache)
+    for commit, parents, entries in cache[key]:
+        if not parents or not any(p in CONFIG_NAMES or source_kind(p, cfg) for _, _, _, p in entries):
+            continue
+        previous = parents.split()[0]
+        if _parent_carries(proj, previous, r, cache):
+            return commit
+        cfg, _ = _parent_sources(proj, previous, cache)
+    return None
+
+
+def _ack_lines(proj, parent, a, cache):
+    rel = a["rel"]
+    key = ("ack_lines", parent, rel)
+    if key not in cache:
+        text = _tree_texts(proj.root, parent, [rel])[rel] or ""
+        cache[key] = {}
+        for match in ACK_RE.finditer(text):
+            phrase = normalize(match.group(1))
+            cache[key].setdefault(phrase, []).append(1 + text.count("\n", 0, match.start()))
+    return cache[key].get(a["phrase"], [])
+
+
+def _ack_comment(text, m):
+    """The whole <!-- ruling-withdrawn ... --> comment that ACK_RE match `m` opens (to the line's end when it is
+    never closed), CR bytes dropped: two copies of one acknowledgement compare equal on it wherever they sit
+    and whatever their line endings."""
+    end = text.find("-->", m.end())
+    if end < 0:
+        end = text.find("\n", m.end())
+        end = len(text) if end < 0 else end
+    else:
+        end += 3
+    return text[m.start():end].replace("\r", "")
+
+
+def _head_ack_shas(proj, comments):
+    """{comment: [the commit that introduced each copy]} for the acknowledgement comments in `comments`
+    (_ack_comment) that HEAD already holds in a source -- HEAD's own sources, and today's standing files.
+    Raises ValueError when HEAD, a copy or a copy's blame cannot be read."""
+    cache = {}
+    _cfg, files = _parent_sources(proj, "HEAD", cache)
+    oids = {rel: oid for rel, _kind, oid in files}
+    known = {rel.casefold() for rel in oids}
+    more = sorted({proj.rel(p) for p in proj.standing if proj.in_git(p)
+                   if proj.rel(p).casefold() not in known})
+    texts = _tree_texts(proj.root, "HEAD", more) if more else {}
+    got = _blobs(proj.root, list(oids.values()))
+    for rel, oid in oids.items():
+        if got.get(oid) is None:
+            raise ValueError("could not read HEAD:%s (git cat-file)" % rel)
+        texts[rel] = got[oid]
+    out = {}
+    for rel in sorted(texts):
+        text = texts[rel] or ""
+        lines = {}
+        for m in ACK_RE.finditer(text):
+            comment = _ack_comment(text, m)
+            if comment in comments:
+                lines.setdefault(1 + text.count("\n", 0, m.start()), comment)
+        if not lines:
+            continue
+        shas = _blame_shas(proj, rel, list(lines), rev="HEAD")
+        for n, comment in sorted(lines.items()):
+            if not shas.get(n):
+                raise ValueError("could not date HEAD:%s line %d (git blame)" % (rel, n))
+            if shas[n] not in out.setdefault(comment, []):
+                out[comment].append(shas[n])
+    return out
+
+
+def _ack_from_merge_parent(proj, a, sha, r, cache):
+    key = ("parents", sha)
+    if key not in cache:
+        row = _checked_git(proj.root, ["rev-list", "--parents", "-1", sha]).split()
+        if not row:
+            raise ValueError("could not determine parents of " + sha)
+        cache[key] = row[1:]
+    parents = cache[key]
+    if len(parents) < 2:
+        return False
+    carries = [p for p in parents if _parent_carries(proj, p, r, cache)]
+    if not carries or any(_is_ancestor(proj, a["sha"], p, cache) for p in carries):
+        return False
+    for parent in parents:
+        if parent in carries:
+            continue
+        drop = _side_removal(proj, parent, carries, r, cache)
+        if not drop:
+            raise ValueError("could not establish a removal on merge parent " + parent)
+        if _is_ancestor(proj, a["sha"], parent, cache):
+            if _ack_after(proj, a, drop, cache, r):
+                return True
+            continue
+        # Blame can select a sibling's identical line. Date the copy on this dropping side.
+        lines = _ack_lines(proj, parent, a, cache)
+        if lines and not any(_ack_lines(proj, p, a, cache) for p in carries):
+            origins = _blame_shas(proj, a["rel"], lines, rev=parent)
+            if not all(origins.get(n) for n in lines):
+                raise ValueError("could not date acknowledgement in %s:%s" % (parent, a["rel"]))
+            if any(_ack_after(proj, dict(a, sha=origins[n]), drop, cache, r) for n in lines):
+                return True
+    return False
+
+
+def _ack_after(proj, a, sha, cache, r=None):
+    """An ack must accompany or follow the removal, including a removal imported at a merge. An ack dated by a
+    comment HEAD holds more than once (Project.acks: `also`) follows it when one of those copies does: HEAD's
+    own copies already clear it then, and moving or re-saving them changes nothing."""
+    if a.get("also"):
+        return any(_ack_after(proj, dict(a, sha=s, also=()), sha, cache, r) for s in [a["sha"]] + list(a["also"]))
+    if a["sha"] == "":
+        return True
+    if sha is None:
+        return False
+    if _is_ancestor(proj, sha, a["sha"], cache):
+        return True
+    return r is not None and _ack_from_merge_parent(proj, a, sha, r, cache)
 
 
 def _ack_names(phrase, r):
@@ -2097,19 +2311,30 @@ def apply_acks(proj, rems):
     the run sees only its window, so a phrase a family of rulings shares can match one of them here
     while it was written for another that left the window; it clears nothing and says so (review 3, K4)."""
     acks = proj.acks()
-    cache, hits = {}, {}
+    cache, hits, uncertain = {}, {}, set()
     for k, r in enumerate(rems):
         words = " %s " % _core(r["fragment"])
         for i, a in enumerate(acks):
             if " %s " % _core(a["phrase"]) not in words:
                 continue
-            if _ack_after(proj, a, r.get("sha"), cache):
+            try:
+                eligible = _ack_after(proj, a, r.get("sha"), cache, r)
+            except ValueError as error:
+                uncertain.add(i)
+                proj.ack_notes.append("ack check incomplete at %s:%d for %s: %s" %
+                                      (a["rel"], a["line"], r.get("sha"), error))
+                continue
+            if eligible:
                 hits.setdefault(i, []).append(k)
             else:
                 r.setdefault("early", []).append(a)     # say why it does not clear (review 3, F10)
     cleared = {}
     for i, ks in hits.items():
-        same = {_core(rems[k].get("segment") or rems[k].get("clause") or rems[k]["fragment"]) for k in ks}
+        if i in uncertain:
+            continue
+        # keyed on the ruling's own clause, never its bare marker segment: 'X: do not re-propose it' and
+        # 'Y: do not re-propose it' share that segment and are two rulings (review ag4, S1)
+        same = {_core(rems[k].get("clause") or rems[k]["fragment"]) for k in ks}
         if len(ks) == 1 or len(same) == 1:      # one ruling, or its one sentence recorded twice (review 3, F9; critic C8)
             for k in ks:
                 got, need = _ack_names(acks[i]["phrase"], rems[k])
@@ -2225,6 +2450,8 @@ def _blobs(root, names):
                            input=("\n".join(names) + "\n").encode("utf-8"), capture_output=True, timeout=120)
     except (OSError, subprocess.SubprocessError):
         return {n: None for n in names}
+    if r.returncode:
+        return {n: None for n in names}
     out, pos, got = r.stdout, 0, {}
     for n in names:
         nl = out.find(b"\n", pos)
@@ -2235,6 +2462,8 @@ def _blobs(root, names):
         pos = nl + 1
         if len(parts) == 3 and parts[1] == "blob" and parts[2].isdigit():
             size = int(parts[2])
+            if out[pos + size:pos + size + 1] != b"\n":
+                return dict.fromkeys(names)
             got[n] = _decode(out[pos:pos + size])
             pos += size + 1
         else:
@@ -2600,7 +2829,7 @@ def removed(proj, count, limit=SUMMARY_MAX):
         if key in seen:
             continue
         seen.add(key)
-        v, where = proj.verdict(r, r.pop("_contrast", None), r.pop("_old_notes", None))
+        v, where = proj.verdict(r, r.get("_contrast"), r.get("_old_notes"))
         if v == "kept":
             continue
         if r.get("left") and v == "lost" and (proj.root / r["left"]).is_file():
@@ -2769,7 +2998,11 @@ def _head_sources(proj):
     # (every file the briefing reads now, a gitignored one included: it is still read, so it has not left)
     now_standing = {proj.rel(p).casefold() for p in proj.standing if proj.in_repo(p)}
     now = now_standing | {proj.rel(p).casefold() for p in proj.archives if proj.in_repo(p)}
-    cfg = proj.head_config()
+    try:
+        configs = _tree_texts(proj.root, "HEAD", CONFIG_NAMES)
+    except ValueError as exc:
+        return None, str(exc)
+    cfg = _snapshot(proj.dc, *(configs[n] for n in CONFIG_NAMES))
     out = []
     for rec in tree.split("\0"):
         meta, _, path = rec.partition("\t")

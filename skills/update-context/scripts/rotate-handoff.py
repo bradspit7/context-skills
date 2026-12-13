@@ -52,8 +52,14 @@ RULINGS
     (a standing file: every ruling; an archive: only its standing sections; a file the
     briefing does not read: none). The rulings counted in the source and the archive now
     are compared, with rulings.py's own kept_as_ruling(), against those counted in the
-    planned bytes. Any ruling not kept refuses the run and is printed. A source the
-    briefing would not read is treated as standing (the safe direction). With --standing TEXT
+    planned bytes. An uncommitted <!-- ruling-withdrawn: "<phrase>" why --> acknowledgement in
+    a standing file of this git repository clears only the one ruling sentence it quotes, read
+    through rulings.py's own Project.acks() and apply_acks(): one HEAD already holds (moved or
+    re-saved) is not uncommitted, and one whose phrase also fits another drop -- this wrap's,
+    or a commit's that rulings.py --lost reads -- or a ruling standing in another file clears
+    nothing. Any unacknowledged ruling not
+    kept refuses the run and is printed. A source the briefing would not read is treated as
+    standing (the safe direction). With --standing TEXT
     the moved blocks are appended under a '## Standing rulings ...' heading that rulings.py
     reads as standing, and every ruling in the moved blocks must appear under that heading
     in both the planned archive and the archive re-read from disk.
@@ -79,6 +85,7 @@ import re
 import shutil
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -492,15 +499,206 @@ def _config_text(root, name):
         return None
 
 
+def _contrast_group(rl, group):
+    """Judge competing subjects together, even when the old copies lived in different files."""
+    counts = Counter(t for r in group for t in rl._toks(r))
+    notes = rl._old_notes(group)
+    return lambda r: {t for t in rl._toks(r) if counts[t] <= 1}, notes
+
+
+def _other_wt_removals(rl, proj, planned, unread=()):
+    """Prior working-tree drops, or an error if the candidate set could not be read. `unread`: [(rel, text
+    now)] of the source and archive being rotated when the briefing does not read them; _head_sources never
+    lists such a file, so its earlier drops are HEAD's rulings that neither its copy now nor any source the
+    briefing reads still holds (review ag4, B2)."""
+    if not proj.git or proj.errors:
+        return None, "; ".join(proj.errors) or "no Git history"
+    heads, err = rl._head_sources(proj)
+    if heads is None:
+        return None, err
+    def occurrence(r):
+        return r["path"], r["line"], rl._copy_ident(r), r["fragment"]
+
+    dropped = []
+    for rel, now in unread:
+        try:
+            head = rl._tree_texts(proj.root, "HEAD", [rel])[rel]
+        except ValueError as exc:
+            return None, str(exc)
+        if head is None:
+            continue                    # not in HEAD: nothing there to have dropped
+        rs = rl.rulings_in_text(rel, rd.lf(head), limit=rl.THRESHOLD_SUMMARY_MAX)
+        still = rl.build_index(rl.rulings_in_text(rel, rd.lf(now or "")))
+        present = {occurrence(r) for r in rs}
+        elsewhere = [r for r in planned if occurrence(r) not in present]
+        own, own_notes = _contrast_group(rl, rs)
+        combined, combined_notes = _contrast_group(rl, rs + elsewhere)
+        for r in rs:
+            if rl.kept_as_ruling(r, still, own(r), own_notes)[0]:
+                continue                # its own file still holds it
+            # as below: a planned drop's shared words must not keep an earlier drop
+            v, where = proj.verdict(r, own(r), own_notes)
+            if v == "kept" and elsewhere:
+                v, where = proj.verdict(r, combined(r), combined_notes)
+            if v != "kept":
+                dropped.append(dict(r, verdict=v, where=where, sha=None, head_rel=rel))
+    copies = rl._blobs(proj.root, [blob for _, _, blob, _ in heads])
+    overlap = Counter(occurrence(r) for r in planned)
+    out = []
+    for rel, kind, blob, left in heads:
+        head = copies.get(blob)
+        if head is None:
+            return None, "could not read HEAD:%s (git cat-file)" % rel
+        rs = [r for r in rl.rulings_in_text(rel, head, limit=rl.THRESHOLD_SUMMARY_MAX)
+              if rl._counted(kind, r)]
+        # The planned drop is still visible on disk. Its shared words must not
+        # let it impersonate an earlier drop in another file. Count it once.
+        present = {occurrence(r) for r in rs}
+        extra = [r for r in planned if occurrence(r) not in present]
+        own, own_notes = _contrast_group(rl, rs)
+        combined, combined_notes = _contrast_group(rl, rs + extra)
+        for r in rs:
+            # Adding another decision can narrow the distinguishing words.
+            # A match across files must also pass the original per-file check.
+            v, where = proj.verdict(r, own(r), own_notes)
+            if v == "kept" and extra:
+                v, where = proj.verdict(r, combined(r), combined_notes)
+            if v == "kept":
+                continue
+            # A source can have left the briefing while still being rotated as standing.
+            # Count each shared occurrence once. Other drops in that path still compete.
+            key = occurrence(r)
+            if overlap[key]:
+                overlap[key] -= 1
+                continue
+            if left and v == "lost" and (proj.root / rel).is_file():
+                v, where = "left", rel
+            r.update(verdict=v, where=where, sha=None, head_rel=rel)
+            out.append(r)
+    return out + dropped, ""
+
+
+def _committed_drops(rl, proj):
+    """(the committed removals rulings.py --lost reads, error): they compete for an acknowledgement here as
+    they do there (review ag4, S1). None and the reason when the history could not be read."""
+    committed, errs, _n, _since = rl.removed(proj, rl.DEFAULT_HISTORY, limit=rl.THRESHOLD_SUMMARY_MAX)
+    return (None, "; ".join(errs)) if errs else (committed, "")
+
+
+def _standing_elsewhere(proj, before):
+    """The rulings standing now in a file other than the ones being rotated (`before` holds theirs): a phrase
+    one of them also carries does not name the rotated ruling alone (review ag4, S2)."""
+    rotated = {str(r["path"]).casefold() for r in before}
+    return [c for c in proj.current() if str(c.get("path", "")).casefold() not in rotated]
+
+
+def _ack_unique_in_source(rl, before, target_ruling, ack):
+    """Other rulings in `before` (the source and archive being rotated, the earlier drops, and the
+    rulings standing in other files) whose core text also carries `ack`'s phrase. Non-empty means
+    the phrase does not uniquely quote `target_ruling` (for example, a shared tail across two
+    similar sibling rulings where one stays)."""
+    needle = " %s " % rl._core(ack["phrase"])
+    return [o for o in before if o is not target_ruling
+            and needle in (" %s " % rl._core(o["fragment"]))]
+
+
+def ack_rulings(rl, root, src_path, removed_src_lines, before, lost, unread=()):
+    """(still_lost, cleared, ack_notes): consult standing-file <!-- ruling-withdrawn -->
+    acknowledgements through rulings.py's own Project.acks() and apply_acks(). Fails closed
+    outside git, on pre-committed stale acks, on acks inside a rotated-out block, and on any
+    ack that matches more than one removal -- this wrap's earlier drops (`unread`: see
+    _other_wt_removals) and the committed ones --lost reads -- or matches another ruling in
+    `before` or one still standing in another file."""
+    if not lost:
+        return [], [], []
+    # Point DOCKET_CORPUS_PARENT at src_path (a file, not a directory) while Project("here")
+    # resolves `root`, so docket_corpus never scans a huge parent folder such as %TEMP%.
+    prev_parent = os.environ.get("DOCKET_CORPUS_PARENT")
+    os.environ["DOCKET_CORPUS_PARENT"] = str(Path(src_path).resolve())
+    try:
+        proj = rl.Project(cwd=str(root))
+    finally:
+        if prev_parent is None:
+            os.environ.pop("DOCKET_CORPUS_PARENT", None)
+        else:
+            os.environ["DOCKET_CORPUS_PARENT"] = prev_parent
+    root_key = os.path.normcase(os.path.realpath(str(root)))
+    if not proj.ok or os.path.normcase(os.path.realpath(str(proj.root))) != root_key:
+        return lost, [], ["acknowledgement check incomplete: could not identify the project root"]
+    acks = list(proj.acks())
+    src_key = os.path.normcase(os.path.realpath(str(src_path)))
+    removed_set = set(removed_src_lines or ())
+    if removed_set and acks:
+        kept_acks = []
+        for a in acks:
+            a_key = os.path.normcase(os.path.realpath(str(proj.root / a["rel"])))
+            if a_key == src_key and (a["line"] - 1) in removed_set:
+                proj.ack_notes.append(
+                    'ack "%s" at %s:%d is inside a block being rotated out: it withdraws nothing'
+                    % (rl._cut(a["text"], 0, 60), a["rel"], a["line"]))
+            else:
+                kept_acks.append(a)
+        proj._acks = kept_acks
+        acks = kept_acks
+    if not acks:
+        return lost, [], list(proj.ack_notes)
+    work = [dict(r, sha=None, _rot_idx=idx) for idx, r in enumerate(lost)]
+    others, err = _other_wt_removals(rl, proj, work, unread)
+    if others is None:
+        return lost, [], list(proj.ack_notes) + ["acknowledgement check incomplete: " + err]
+    committed, err = _committed_drops(rl, proj)
+    if committed is None:
+        return lost, [], list(proj.ack_notes) + ["acknowledgement check incomplete: " + err]
+    seen = {rl._ident(r) for r in work + others}
+    others += [r for r in committed if rl._ident(r) not in seen]
+    _still_all, cleared_all = rl.apply_acks(proj, work + others)
+    ack_uses = {}
+    for c in cleared_all:
+        akey = (c["ack"]["rel"], c["ack"]["line"])
+        ack_uses[akey] = ack_uses.get(akey, 0) + 1
+    standing = _standing_elsewhere(proj, before)
+    cleared_by_idx = {}
+    for c in cleared_all:
+        if "_rot_idx" not in c:
+            continue
+        idx = c["_rot_idx"]
+        a = c["ack"]
+        akey = (a["rel"], a["line"])
+        if ack_uses.get(akey, 0) > 1:
+            work[idx].setdefault("ambiguous", []).append((a, ack_uses[akey]))
+            continue
+        sibs = _ack_unique_in_source(rl, before + others + standing, lost[idx], a)
+        if sibs:
+            work[idx].setdefault("ambiguous", []).append((a, 1 + len(sibs)))
+            continue
+        cleared_by_idx[idx] = c
+    still_lost = []
+    for idx, w in enumerate(work):
+        w.pop("_rot_idx", None)
+        if idx not in cleared_by_idx:
+            still_lost.append(w)
+    cleared_out = []
+    for idx in sorted(cleared_by_idx):
+        c = dict(cleared_by_idx[idx])
+        c.pop("_rot_idx", None)
+        cleared_out.append(c)
+    return still_lost, cleared_out, list(proj.ack_notes)
+
+
 def ruling_loss(dc, rl, root, src_path, src_text_now, src_text_new, arch_path, arch_text_now,
-                arch_text_new):
-    """[ruling dict] that the source and archive count now and the planned bytes do not keep."""
+                arch_text_new, removed_src_lines=(), ack_info=None):
+    """[ruling dict] that the source and archive count now and the planned bytes do not keep
+    (and no standing-file ruling-withdrawn acknowledgement clears)."""
     cfg = rl._snapshot(dc, *[_config_text(root, n) for n in rl.CONFIG_NAMES])
     src_rel = _rel(src_path, root) or Path(src_path).name
     arch_rel = _rel(arch_path, root)
-    src_kind = rl.source_kind(src_rel, cfg) if not src_rel.startswith("..") else ""
-    src_kind = src_kind or "standing"       # a source the briefing does not read: the safe side
+    src_read = rl.source_kind(src_rel, cfg) if not src_rel.startswith("..") else ""
+    src_kind = src_read or "standing"       # a source the briefing does not read: the safe side
     arch_kind = rl.source_kind(arch_rel, cfg) if arch_rel and not arch_rel.startswith("..") else ""
+    # the files the briefing does not read: their earlier drops are found by their HEAD copies (B2)
+    unread = [(rel, text) for rel, read, text in ((src_rel, src_read, src_text_now),
+                                                   (arch_rel, arch_kind, arch_text_now))
+              if rel and not rel.startswith("..") and not read]
 
     def counted(rel, kind, text):
         if not kind or text is None:
@@ -510,22 +708,27 @@ def ruling_loss(dc, rl, root, src_path, src_text_now, src_text_new, arch_path, a
     before = counted(src_rel, src_kind, src_text_now) + counted(arch_rel, arch_kind, arch_text_now)
     after = counted(src_rel, src_kind, src_text_new) + counted(arch_rel, arch_kind, arch_text_new)
     idx = rl.build_index(after)
-    # Each ruling is judged with the contrastive words and notes of its OWN old copy, exactly as
-    # rulings.py's removal path does (_contrast_fn, _notes_fn): without them a similar neighbouring
-    # ruling ("Memcached cache ...: do not re-propose it") vouches for one that is leaving ("Redis ...").
-    ccache = {}
-    olds = {}
+    # The index searches both files, so compare the old decisions across both
+    # files too. Otherwise a similar archive sibling can vouch for a source drop.
+    combined, notes = _contrast_group(rl, before)
+    cache = {}
+    local = {}
     for rel, text in ((src_rel, src_text_now), (arch_rel, arch_text_now)):
-        if rel and text is not None and rel.casefold() not in olds:
+        if rel and text is not None:
             body = rd.lf(text)
-            olds[rel.casefold()] = (rl._contrast_fn(rel, body, ccache, rel),
-                                    rl._notes_fn(rel, body, ccache, rel))
+            local[rel.casefold()] = (rl._contrast_fn(rel, body, cache, rel),
+                                     rl._notes_fn(rel, body, cache, rel))
     lost = []
     for r in before:
-        of, nof = olds.get(str(r.get("path", "")).casefold(), (None, None))
-        contrast = (lambda r=r, of=of: of(r)) if of else None
-        if not rl.kept_as_ruling(r, idx, contrast, nof)[0]:
+        own, own_notes = local[str(r["path"]).casefold()]
+        if not (rl.kept_as_ruling(r, idx, lambda: own(r), own_notes)[0]
+                and rl.kept_as_ruling(r, idx, combined(r), notes)[0]):
             lost.append(r)
+    if lost:
+        lost, cleared, notes = ack_rulings(rl, root, src_path, removed_src_lines, before, lost, unread)
+        if ack_info is not None:
+            ack_info["cleared"] = cleared
+            ack_info["notes"] = notes
     return lost, (src_kind, arch_kind or "not read")
 
 
@@ -894,13 +1097,15 @@ def run(args):
 
     dc, rl = deps()
     root = find_root(src_path.parent)
+    ack_info = {}
     lost, kinds = ruling_loss(
         dc, rl, root, src_path, pl["text"], pl["new_src_raw"].decode("utf-8", errors="replace"),
-        arch_path, pl["a_text"] if arch_raw is not None else None, pl["new_a_text"])
+        arch_path, pl["a_text"] if arch_raw is not None else None, pl["new_a_text"],
+        removed_src_lines=pl["removed"], ack_info=ack_info)
     results = checks(pl, args)
     results.append(("no standing ruling disappears (source read as %s, archive as %s)" % kinds,
                     not lost))
-    standing_missing = []
+    standing_missing, arch_kind = [], kinds[1]
     if pl.get("standing"):
         standing_missing, heading_ok, arch_kind = standing_rulings_missing(
             dc, rl, root, src_path, pl["text"], pl["blocks"],
@@ -911,8 +1116,18 @@ def run(args):
             % (pl["heading"], arch_kind), standing_ok))
     for label, ok in results:
         print("%s %s" % ("PASS" if ok else "FAIL", label))
+    if pl.get("standing") and arch_kind not in ("archive", "standing"):
+        print("NOTE: rulings.py reads standing archive sections only in "
+              "archive/{roadmap,docket,handoff}*.md (or files declared in rulings-sources.json / "
+              "docket-corpus.json); %s is not read there."
+              % (_rel(arch_path, root) or arch_path.name))
+    if ack_info.get("cleared"):
+        print(rl._acked_line(ack_info["cleared"]))
+    for note in ack_info.get("notes", ()):
+        print("(%s)" % note)
     for r in lost:
-        print('RULING WOULD LEAVE (%s line %d): "%s"' % (r["path"], r["line"], r["summary"]))
+        print('RULING WOULD LEAVE (%s line %d): "%s"%s'
+              % (r["path"], r["line"], r["summary"], rl._amb(r)))
     for r in standing_missing:
         print('STANDING RULING MISSING UNDER HEADING (%s line %d): "%s"'
               % (r["path"], r["line"], r["summary"]))

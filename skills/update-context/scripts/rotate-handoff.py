@@ -592,6 +592,23 @@ def _standing_elsewhere(proj, before):
     return [c for c in proj.current() if str(c.get("path", "")).casefold() not in rotated]
 
 
+def _same_standing_ruling(rl, target, other):
+    """True when `other` (still standing in the source or another standing file) is a word-for-word
+    copy of the same ruling as `target` (same core and trailing-note facts, SF2), never a different
+    ruling that merely shares a tail."""
+    return rl._ident(target) == rl._ident(other)
+
+
+def _standing_amb(rl, r):
+    """Format refusal notes for acknowledgements that also match a different ruling still standing
+    in another file (never calling a standing sibling a 'removal')."""
+    return "".join(
+        ' [ack "%s" at %s:%d also matches a ruling that stands in %s: make it specific]'
+        % (rl._cut(a["text"], 0, 60), a["rel"], a["line"], ", ".join(paths) or "another file")
+        for a, paths in r.get("standing_ambiguous", [])
+    )
+
+
 def _ack_unique_in_source(rl, before, target_ruling, ack):
     """Other rulings in `before` (the source and archive being rotated, the earlier drops, and the
     rulings standing in other files) whose core text also carries `ack`'s phrase. Non-empty means
@@ -657,6 +674,9 @@ def ack_rulings(rl, root, src_path, removed_src_lines, before, lost, unread=()):
         akey = (c["ack"]["rel"], c["ack"]["line"])
         ack_uses[akey] = ack_uses.get(akey, 0) + 1
     standing = _standing_elsewhere(proj, before)
+    lost_ids = {id(x) for x in lost}
+    leaving = [b for b in before if id(b) in lost_ids]
+    staying_all = [b for b in before if id(b) not in lost_ids]
     cleared_by_idx = {}
     for c in cleared_all:
         if "_rot_idx" not in c:
@@ -667,9 +687,16 @@ def ack_rulings(rl, root, src_path, removed_src_lines, before, lost, unread=()):
         if ack_uses.get(akey, 0) > 1:
             work[idx].setdefault("ambiguous", []).append((a, ack_uses[akey]))
             continue
-        sibs = _ack_unique_in_source(rl, before + others + standing, lost[idx], a)
-        if sibs:
-            work[idx].setdefault("ambiguous", []).append((a, 1 + len(sibs)))
+        rem_sibs = _ack_unique_in_source(rl, leaving + others, lost[idx], a)
+        if rem_sibs:
+            work[idx].setdefault("ambiguous", []).append((a, 1 + len(rem_sibs)))
+            continue
+        staying = [b for b in staying_all if not _same_standing_ruling(rl, lost[idx], b)]
+        stand_else = [s for s in standing if not _same_standing_ruling(rl, lost[idx], s)]
+        stand_sibs = _ack_unique_in_source(rl, staying + stand_else, lost[idx], a)
+        if stand_sibs:
+            paths = sorted({str(s.get("path") or "") for s in stand_sibs if s.get("path")})
+            work[idx].setdefault("standing_ambiguous", []).append((a, paths))
             continue
         cleared_by_idx[idx] = c
     still_lost = []
@@ -1127,7 +1154,7 @@ def run(args):
         print("(%s)" % note)
     for r in lost:
         print('RULING WOULD LEAVE (%s line %d): "%s"%s'
-              % (r["path"], r["line"], r["summary"], rl._amb(r)))
+              % (r["path"], r["line"], r["summary"], rl._amb(r) + _standing_amb(rl, r)))
     for r in standing_missing:
         print('STANDING RULING MISSING UNDER HEADING (%s line %d): "%s"'
               % (r["path"], r["line"], r["summary"]))

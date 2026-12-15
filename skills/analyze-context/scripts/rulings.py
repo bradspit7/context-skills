@@ -2064,26 +2064,85 @@ def _blame_dates(proj, rel, lines):
     return got
 
 
+def _parse_blame(out):
+    """{final_line: {"sha": sha_or_empty, "file": filename, "prev": (prev_sha, prev_file) or None, "text": line}}."""
+    got, cur = {}, None
+    for ln in out.splitlines():
+        if cur is not None and ln.startswith("\t"):
+            cur["text"] = ln[1:].rstrip("\r")
+            cur = None
+            continue
+        m = re.match(r"^([0-9a-f]{40}) \d+ (\d+)", ln)
+        if m:
+            sha = m.group(1) if m.group(1).strip("0") else ""
+            cur = got.setdefault(int(m.group(2)), {"sha": sha, "file": "", "prev": None, "text": ""})
+        elif cur is not None:
+            if ln.startswith("filename "):
+                cur["file"] = ln[9:]
+            elif ln.startswith("previous "):
+                parts = ln.split(" ", 2)
+                if len(parts) == 3:
+                    cur["prev"] = (parts[1], parts[2])
+    return got
+
+
+def _added_line_copy(proj, entry):
+    """True only when `entry["sha"]` increased the file's count of `entry["text"]` over every parent
+    (a second copy of an ack added after an earlier one, ag4 B1), rather than moving an existing line."""
+    sha, cur_file, text = entry["sha"], entry["file"], entry["text"]
+    if not (sha and cur_file and text):
+        return False
+    try:
+        parents = _checked_git(proj.root, ["rev-list", "--parents", "-1", sha]).split()[1:]
+        if not parents:
+            return True
+        cur_txt = _tree_texts(proj.root, sha, [cur_file]).get(cur_file) or ""
+        cur_n = sum(1 for x in cur_txt.splitlines() if x.rstrip("\r") == text)
+        prev_map = {entry["prev"][0]: entry["prev"][1]} if entry.get("prev") else {}
+        prev_n = 0
+        for p in parents:
+            pfile = prev_map.get(p, cur_file)
+            ptxt = _tree_texts(proj.root, p, [pfile]).get(pfile) or ""
+            prev_n = max(prev_n, sum(1 for x in ptxt.splitlines() if x.rstrip("\r") == text))
+        return cur_n > prev_n
+    except ValueError:
+        return False
+
+
 def _blame_shas(proj, rel, lines, rev=None):
-    """{line: the commit that introduced it, '' when not committed yet} from ONE git blame of the
-    working-tree file. A file git does not track yet is all uncommitted; a line blame could not date is
-    missing (an ack on it is not bound to anything, so it clears nothing)."""
-    args = ["blame", "--line-porcelain"]
+    """{line: the commit that introduced it, '' when not committed yet} from git blame of the
+    working-tree file (or `rev`), using `git blame -M` so a moved line keeps its original commit while
+    still crediting a commit that genuinely added a new duplicate copy of a line. A file git does not
+    track yet is all uncommitted; a line blame could not date is missing."""
+    l_args = []
     for n in sorted(set(lines)):
-        args += ["-L", "%d,%d" % (n, n)]
-    if rev is not None:
-        args.append(rev)
-    out, _e = _git(proj.root, args + ["--", rel], timeout=BLAME_TIMEOUT)
+        l_args += ["-L", "%d,%d" % (n, n)]
+    tail = ([rev] if rev is not None else []) + ["--", rel]
+    out, _e = _git(proj.root, ["blame", "--line-porcelain"] + l_args + tail, timeout=BLAME_TIMEOUT)
     if out is None:
         if rev is not None:
             raise ValueError("git blame %s:%s: %s" % (rev, rel, _e))
         tracked, _e = _git(proj.root, ["ls-files", "--", rel])
         return {n: "" for n in lines} if tracked is not None and not tracked.strip() else {}
-    got = {}
-    for ln in out.splitlines():
-        m = re.match(r"^([0-9a-f]{40}) \d+ (\d+)", ln)
-        if m:
-            got[int(m.group(2))] = m.group(1) if m.group(1).strip("0") else ""
+    plain = _parse_blame(out)
+    committed = [n for n, e in plain.items() if e["sha"]]
+    if not committed:
+        return {n: e["sha"] for n, e in plain.items()}
+    m_args = []
+    for n in sorted(committed):
+        m_args += ["-L", "%d,%d" % (n, n)]
+    out_m, _em = _git(proj.root, ["blame", "-M", "--line-porcelain"] + m_args + tail, timeout=BLAME_TIMEOUT)
+    if out_m is None:
+        if rev is not None:
+            raise ValueError("git blame -M %s:%s: %s" % (rev, rel, _em))
+        return {}
+    moved = _parse_blame(out_m)
+    got = {n: e["sha"] for n, e in plain.items() if not e["sha"]}
+    for n in committed:
+        if n not in moved or not moved[n]["sha"]:
+            continue
+        p_sha, m_sha = plain[n]["sha"], moved[n]["sha"]
+        got[n] = p_sha if (p_sha == m_sha or _added_line_copy(proj, plain[n])) else m_sha
     return got
 
 
@@ -2302,6 +2361,31 @@ def _ack_names(phrase, r):
     return len(ruling_tokens(phrase) & need), len(need)
 
 
+_ROW_ID_RE = re.compile(r"^(?:[a-z]{1,4})?#\d+[a-z]?(?:\s*(?:\||--|-|:|[.)])\s*|\s+)")
+
+
+def _same_key(r):
+    """The core sentence key for deciding whether two removals matched by one ack are the same
+    ruling recorded twice: the ruling's clause when it names a subject (_subject >= CLAUSE_MIN_TOKENS),
+    else its fragment (OI2), with a leading docket row id ('#12', 'G#12', '| #12 |') folded away (SF1)."""
+    cl = _ROW_ID_RE.sub("", (r.get("clause") or "").strip())
+    raw = cl if len(_subject(cl)) >= CLAUSE_MIN_TOKENS else _ROW_ID_RE.sub("", r["fragment"].strip())
+    return _core(raw)
+
+
+def _narrow_hits(rems, ks, ack_idx, cleared_ack):
+    """Drop from `ks` a removal already cleared by another, narrower ack ONLY when another removal
+    in `ks` is a strict word-core substring of it (so no ack for the shorter copy can avoid hitting
+    the longer copy, SF1 multi-column docket rows)."""
+    if len(ks) <= 1 or not cleared_ack:
+        return ks
+    cores = {k: " %s " % _core(rems[k]["fragment"]) for k in ks}
+    return [k for k in ks if not (
+        k in cleared_ack and cleared_ack[k] != ack_idx
+        and any(o != k and cores[o] in cores[k] for o in ks)
+    )]
+
+
 def apply_acks(proj, rems):
     """(still, cleared) for a run's removals (each with `fragment` and `sha`, None for a working-tree
     one). An acknowledgement clears a removal when its phrase is in the ruling's words, it was written
@@ -2328,18 +2412,23 @@ def apply_acks(proj, rems):
                 hits.setdefault(i, []).append(k)
             else:
                 r.setdefault("early", []).append(a)     # say why it does not clear (review 3, F10)
-    cleared = {}
-    for i, ks in hits.items():
+    cleared, cleared_ack = {}, {}
+    order = sorted(hits.items(), key=lambda kv: (len({_same_key(rems[k]) for k in kv[1]}), len(kv[1]), kv[0]))
+    for i, raw_ks in order:
         if i in uncertain:
             continue
-        # keyed on the ruling's own clause, never its bare marker segment: 'X: do not re-propose it' and
-        # 'Y: do not re-propose it' share that segment and are two rulings (review ag4, S1)
-        same = {_core(rems[k].get("clause") or rems[k]["fragment"]) for k in ks}
+        ks = _narrow_hits(rems, raw_ks, i, cleared_ack)
+        # keyed on the ruling's own subject-naming clause (else fragment), with leading docket row ids
+        # folded away: 'X: do not re-propose it' and 'Y: do not re-propose it' are two rulings (S1, OI2),
+        # while a bullet and its '#12' docket row are one ruling recorded twice (SF1)
+        same = {_same_key(rems[k]) for k in ks}
         if len(ks) == 1 or len(same) == 1:      # one ruling, or its one sentence recorded twice (review 3, F9; critic C8)
             for k in ks:
                 got, need = _ack_names(acks[i]["phrase"], rems[k])
                 if got >= min(ACK_MIN_TOKENS, need) and got >= ACK_SHARE * need:
-                    cleared.setdefault(k, acks[i])
+                    if k not in cleared:
+                        cleared[k] = acks[i]
+                        cleared_ack[k] = i
                 else:
                     rems[k].setdefault("vague", []).append((acks[i], got, need))
         else:

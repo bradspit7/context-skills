@@ -194,7 +194,7 @@ follow, and no sense of whether anything was changing. The measurement agreed: a
 rows were about the verification and filing machinery itself, most targeted one always-loaded file
 with under 1 KB of headroom, the ledger scored 136 deployed upgrades as one confirmed benefit, and 22
 of the last 60 commits touched only bookkeeping. The reflect-and-file loop rewarded filing a paragraph
-over building a tool. Asked later "what even is the goal of all this", the honest answer was mostly
+over building a tool. Asked later what the goal of all of it was, the honest answer was mostly
 machinery checking machinery.
 
 **How to apply.**

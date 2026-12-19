@@ -41,7 +41,7 @@ This catches what the setup's other checks are structurally blind to. impeccable
 
 ## When to use
 
-- As a step in a client site's ship-check, before shipping a change that edits markup or CSS. As of 2026-10-30, none of the user's three client-site ship-checks (nor one site's parity guard) looked for removed signals.
+- As a step in a client site's ship-check, before shipping a change that edits markup or CSS. Conventional ship-checks and parity guards usually look for new problems, not for signals a change removed, so check yours.
 - Reviewing a redesign, a component swap or a bulk edit, where `<button>`-to-`<div>` or token swaps are likely.
 
 ## When NOT to use

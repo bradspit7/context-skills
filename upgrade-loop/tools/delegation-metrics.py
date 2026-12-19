@@ -21,11 +21,11 @@ DEFINITIONS (shared with baseline-metrics.py, whose helpers this imports)
                main files is kept in the LAST of them, ordered by each file's latest event
                timestamp, then path (the copy whose session ran on). The other files drop
                it, with its tool calls, before any request is counted. (Until 2026-12-06
-               each file kept its own copy: 594 replies, $59.00 of $1,025.07 over two days
+               each file kept its own copy: hundreds of replies, about 6% of two days' cost,
                counted twice; Codex 20261206-123816-8f2da9.) Helper transcripts the
                same way: a fork copies a helper's file under the same agent name, so a
                reply in several helper files is kept in the one whose last reply is
-               latest, then path (157 replies, $11.01 over 14 days to 2026-12-06). A
+               latest, then path (about 1% of a fortnight's cost was such duplicates). A
                copy whose first reply was dropped has no first reply, so B (below)
                counts each helper's first reply once. (Until 2026-12-06 such a copy's
                first SURVIVING reply stood in: when both copies ran on after the fork,
@@ -86,7 +86,7 @@ COUNTERFACTUAL (an estimate, printed with its inputs)
               carry, C0 - B; capped at the call's own context, a call after a compaction
               (prompt below C0) saves only prompt(i) - B. (Until 2026-12-06 every call
               saved C0 - B, so a run that compacted part way could save more than it cost:
-              one run $6.15 from $3.69; Codex 20261206-123816-8f2da9.)
+              one run saved more than half again its own cost; Codex 20261206-123816-8f2da9.)
     carried saving: R left (C_next - C0) tokens in the main context; delegated, it
               would leave RETURN tokens. Every later main call j in the session, until
               a compaction, re-reads the difference: sum_j D * rate(j), with the total

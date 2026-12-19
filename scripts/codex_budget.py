@@ -3,12 +3,11 @@ of the delegation design, as locked by the user 2026-11-07: normal mode, burn mo
 
 User rulings, 2026-10-19:
   R4  agents start no Codex call once the weekly meter would pass AGENT_CAP_PERCENT (85%);
-      the last 15% of the week is the user's ("85% is yours and 15% is mine", correcting
-      a first reading that had it backwards); the user's own Codex use is never gated
+      the last 15% of the week is the user's (the user corrected a first reading that had it
+      backwards); the user's own Codex use is never gated
   R5  no opinion from a weak model or a low effort (ALLOWED_MODELS / ALLOWED_EFFORTS, an
       allow-list, so a new weak model is out by default)
-  R2  the banked resets are the user's, manual only ("manual use only unless it's about to
-      expire"): no agent or script ever spends one. The
+  R2  the banked resets are the user's, manual only unless one is about to expire: no agent or script ever spends one. The
       account read gives their count and expiry; within BANK_NOTICE_DAYS of an expiry the first
       --status on this machine says so once, as information, with no question
 User, 2026-11-07: NORMAL_PROJECT_SLOTS per project, BURN_PROJECT_SLOTS during a burn, MACHINE_SLOTS
@@ -44,9 +43,8 @@ BURN_DEFAULT_CAP = 99.0           # --burn naming no --cap; 100 only when they n
 BURN_DEFAULT_END = "23:59"        # --burn naming no --until: this time today, when it is at most BURN_MAX_HOURS away,
 BURN_NIGHT_END = "06:00"          # ...else this time today (a burn set in the night ends in the morning)
 BURN_MAX_HOURS = 18               # a burn's end is at most this many hours after it is set
-# After 2026-12-13 (a burn set at 00:02 "burn mode but dont waste tokens" covered the whole machine until 23:59, and
-# builds in three other projects spent the user's reserve: "Why are my projects using my last 10 % of usage when burn
-# mode is not on??"): a burn covers the project it was set from, BURN_SCOPE_PROJECT; every project only with
+# After 2026-12-13 (a burn set just after midnight for one project covered the whole machine until 23:59, and
+# builds in three other projects spent the user's last reserve while burn mode was not on for them): a burn covers the project it was set from, BURN_SCOPE_PROJECT; every project only with
 # --machine-wide, BURN_SCOPE_MACHINE, when their words cover more than one project. A record with no scope is an older
 # version's, which covered every project, so it still does until it ends. Credits mode covers every project.
 BURN_SCOPE_PROJECT = "project"

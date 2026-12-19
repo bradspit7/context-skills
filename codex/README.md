@@ -494,8 +494,8 @@ callers queued.
 
 ## 6. Projects that may hold personal data
 
-**First, whether private code may go to Codex at all.** This setup sends private project code to
-Codex because the user's account has model training on their data turned off. Check that your own
+**First, whether private code may go to Codex at all.** Send private project code to Codex only
+from an account that does not train on your data. Check that your own
 account does not train on your data before you send it private code; if it does, turn that off or
 keep private projects out of `codex-triggers.json` and out of your prompts. (The separate agent
 home is a different protection: it stops a call inheriting your app's project trust, not

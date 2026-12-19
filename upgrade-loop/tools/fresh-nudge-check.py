@@ -37,7 +37,7 @@ is a replay of its own, since passing over one firing changes where the line spe
 
 CHECKS. The per-start split adds up to the totals (asserted); fresh-session.py's own case 2b
 ("a request after a gap over 1 hour") is priced through the same call as a positive control
-(the delegate check: 65 starts, net +$171.69, over the same window).
+(the delegate check reports its starts and net saving over the same window).
 
     python fresh-nudge-check.py [--days 14] [--until YYYY-MM-DDTHH:MM:SS]
                                 [--all-usage USD] [--hook <context-nudge.py>]
@@ -339,7 +339,7 @@ def main(argv=None):
 
     def gap_hour(s, q):
         return q["gap"] is not None and q["gap"] > HOUR
-    priced(gap_hour, "2b. a request after a gap over 1 hour (doc: 65 starts, net +$171.69)")
+    priced(gap_hour, "2b. a request after a gap over 1 hour (compare with fresh-session.py's own case 2b)")
     priced(lambda s, q: gap_hour(s, q) and first_in(s, q),
            "2b, fresh starts in the window only")
 

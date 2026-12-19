@@ -129,8 +129,7 @@ export const meta = {
 //                       //   designer gets no house-layout digest, and its verify and finalize skip the house-layout
 //                       //   checks but check the palette (category palette). Needs the project's wildcard block (else
 //                       //   skipped on the record, result.wildcard.skipped). The block's palette_mode (the user,
-//                       //   2026-12-13, who released one site's fixed palette: "get creative, and breath NEW life into the
-//                       //   website") sets what the colour checks hold it to: "tokens", the default when the field is
+//                       //   2026-12-13, who released one site's fixed palette and asked for new life in the design) sets what the colour checks hold it to: "tokens", the default when the field is
 //                       //   left out, = DESIGN.md's colour tokens or a tint, shade or transparency of one (a hue from
 //                       //   anywhere else is a defect, fixed with the nearest token); "project" = the project's own
 //                       //   palette text is the colour rule, with no token-only sentence, no token list and no
@@ -202,7 +201,7 @@ const CL = isObj(T.regulated) ? T.regulated : null
 const IA = isObj(T.in_article) ? T.in_article : null
 const CTA = isObj(T.cta) ? T.cta : {}
 const WC = isObj(T.wildcard) && typeof T.wildcard.house === 'string' && typeof T.wildcard.palette === 'string' ? T.wildcard : null
-// The user (2026-12-13) released one site's fixed palette ("get creative, and breath NEW life into the website"), so the
+// The user (2026-12-13) released one site's fixed palette and asked for a more creative look, so the
 // wildcard block's palette_mode picks the Wildcard's colour check: "tokens", the default when the field is left out,
 // holds it to DESIGN.md's tokens as before; "project" makes the project's palette text the colour rule (opt-in, per
 // project). Any other value is refused with the project block below, never read as either.
@@ -294,7 +293,7 @@ const PW = PORT_WRAP_NAMES.includes(PORT_WRAP) ? PORT_WRAPS[PORT_WRAP] : null
 const HAS_FORM = typeof a.hasForm === 'boolean'
   ? a.hasForm
   : (/\bnon-form\b|\bno form\b/i.test(PRESERVE) ? false : /\b(form|formspree|endpoint|turnstile|hidden fields?|anti-spam)\b/i.test(PRESERVE))
-// Run review F9 (the user, 2026-10-18: "do what you recommend for the Cheaper helper steps"), a TRIAL, off by default.
+// Run review F9 (the user, 2026-10-18, accepted the recommendation for cheaper helper steps), a TRIAL, off by default.
 // The one-command relay agents (harden, measure, compare) start with the full CLAUDE.md stack, ~86-126K cache-write
 // tokens each, about a fifth of a run's cache writes. With cheapRelays they run as agentType 'Explore' (no
 // CLAUDE.md) with the explicit MODEL pin, so drug content never meets a refusal-prone model. Explore is a
@@ -628,7 +627,7 @@ const WILDCARD_HOUSE = WC ? String(WC.house) : ''
 const WILDCARD_PALETTE = WC ? String(WC.palette) : ''
 const PALETTE_TOKENS = WC && Array.isArray(WC.palette_tokens) ? WC.palette_tokens.filter((x) => typeof x === 'string' && x) : []
 const PALETTE_BY_PROJECT = !!WC && PALETTE_MODE === 'project'
-// The user, 2026-10-19: no word cap ("we dont need to restrict it by saying it needs to be concise"); the rule is
+// The user, 2026-10-19: no word cap (the user saw no need to require concision); the rule is
 // that the look never costs the reader.
 const WILDCARD_READER = `THE READER BEFORE THE LOOK: the world shapes the structure, the graphics and the interaction; it never costs the reader time or clarity. No word count is set for this option, but no word, label or step may exist only to carry the world: no in-world narration, framing captions, decorative labels or menu text, no extra click, tap or scroll before a fact, and nothing the reader has to decode before reading it. Where the world and a quick, clear answer pull apart, the answer wins. The first block answers the reader's search question and carries the ${CALL_NAME} and ${CB_NAME} links.`
 const WILDCARD_NOTES = WILDCARD_ARG && typeof WILDCARD_ARG.notes === 'string' && WILDCARD_ARG.notes.trim() ? WILDCARD_ARG.notes : NOTES

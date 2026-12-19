@@ -6,7 +6,7 @@ the session's own, until the user confirms it (UPGRADE-QUEUE 2026-10-09).
 THE TRAP. Asked to act on "the new revised Codex audit", a session in the central tooling repo
 found the audit in a website project, said so in one line, then ran a 44-agent page-build
 Workflow (~8.8M subagent tokens) and a second Workflow writing into that project's worktree until
-the user stopped it ("we are working in the wrong project..... why didnt you stop me"). The
+the user stopped it and asked why nothing had caught the wrong project. The
 session ran on the wrong project's rules, memory and docket while a session of that project
 already existed. Noticing was
 narrated, never acted on: no step compared the repo a dispatch writes into with the session's.

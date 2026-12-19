@@ -68,10 +68,10 @@ const MAIN_TOOLS = {
   },
 }
 // The main fixture's wildcard block as that site carries it since the user released its fixed palette on 2026-12-13
-// ("get creative, and breath NEW life into the website"): the palette text allows new hues that keep the brand's
+// (asking for a more creative look): the palette text allows new hues that keep the brand's
 // identity, and the block has no palette_mode, so it still gets the token-only check until the site opts in with
 // "project".
-const MAIN_DEC13_PALETTE = 'BRAND (the user, 2026-12-13: the old fixed palette is released; "We need to stay on brand but we need to work outside the box, get creative, and breath NEW life into the website"). Every option, the Wildcard included, must still look like it belongs to Example Brand: a green-and-amber identity carried through the section, with any new colours used deliberately as a small coherent set. Hues outside DESIGN.md\'s tokens are allowed. Defects: colours that stop the section reading as Example Brand (no green or amber anywhere), a scattered one-off palette, large stark-white grounds, and any text under 4.5:1 contrast against what is painted behind it. DESIGN.md\'s colors: block lists the live site\'s current values (accent-strong and label-ink pass AA for small green text on light grounds); use them where they help, never as a limit.'
+const MAIN_DEC13_PALETTE = 'BRAND (the user, 2026-12-13: the old fixed palette is released; stay on brand, but be creative and bring new life to the site). Every option, the Wildcard included, must still look like it belongs to Example Brand: a green-and-amber identity carried through the section, with any new colours used deliberately as a small coherent set. Hues outside DESIGN.md\'s tokens are allowed. Defects: colours that stop the section reading as Example Brand (no green or amber anywhere), a scattered one-off palette, large stark-white grounds, and any text under 4.5:1 contrast against what is painted behind it. DESIGN.md\'s colors: block lists the live site\'s current values (accent-strong and label-ink pass AA for small green text on light grounds); use them where they help, never as a limit.'
 const withWildcard = (tools, extra) => ({ site: tools.site, tool: { ...tools.tool, wildcard: { ...tools.tool.wildcard, ...extra } } })
 const MAIN_DEC13 = withWildcard(MAIN_TOOLS, { palette: MAIN_DEC13_PALETTE })
 // The same block opted in: what the site writes to make its palette text the Wildcard's colour rule.

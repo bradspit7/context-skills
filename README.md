@@ -141,7 +141,8 @@ handoff headers, wikis that were 92% history, 103-file unindexed memory dirs). T
 
 ## What is deliberately not here
 
-- Personal facts, project names, machine names, accounts, and the user's own words.
+- Personal facts, project names, machine names and accounts. The user's own words are paraphrased;
+  only a few short, generic phrases ("Yes, build it") stay, as examples of how a request sounds.
 - Project records: handoffs, dockets, ledgers, reports, audits and transcripts.
 - Anything that only makes sense for one project. Where a general mechanism came out of one (sealed
   copies for projects with sensitive data, personal-data screens), the mechanism is here under a
@@ -152,6 +153,10 @@ handoff headers, wikis that were 92% history, 103-file unindexed memory dirs). T
 ## Provenance markers
 
 Comments in the bundled scripts sometimes carry `G#NNN` tokens (e.g. `G#505`). They cite entries in the maintainer's private engineering docket, the incident record behind the surrounding code. Treat them as opaque citations: the comment beside each one states the rationale in full, so nothing here requires resolving a `G#`. Published `.md` files carry no such tokens.
+
+Scripts also cite past runs the same way: a Codex call id (`20261206-123816-8f2da9`), a workflow run id
+(`wf_...`) or a short session id. They name the review or run that found the issue; like a `G#`, they are
+opaque here and the comment beside them carries the reason.
 
 ## Modify freely
 

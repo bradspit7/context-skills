@@ -2,9 +2,8 @@
 """merge-audit.py -- before copies of a tool are merged: what can each copy do, which copy's
 version of each feature did the merge keep, and did it keep everything?
 
-The user, 2026-11-01: "make sure that we don't lose anything by merging them... more
-mature/developed tools are taken into account instead of just making them all be the same
-version without seeing which is more capable." Commit counts say how often a copy was touched,
+The user, 2026-11-01: merge without losing anything, and let the more mature tool win
+rather than making every copy the same version without seeing which is more capable. Commit counts say how often a copy was touched,
 not what it can do. This tool reads each copy's named FEATURES and a fingerprint of each one's
 implementation:
 

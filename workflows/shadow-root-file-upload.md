@@ -55,7 +55,7 @@ Nothing beyond [[MCPs/claude-in-chrome]].
 
 ## Example
 
-A website project, 2026-11-05, business.apple.com: 9 uploads (1 logo, 4 photos, 4 covers), the method working every time. This write-up has not been re-run from its text on a local test page.
+A website project: several uploads (a logo, photos and cover images) to a business-listing service, the method working every time. This write-up has not been re-run from its text on a local test page.
 
 ## Pitfalls
 

@@ -260,8 +260,8 @@ keypress, the fake data, and the severed I/O; the toolkit does not matter.
 ## Pitfalls
 
 - **A timer instead of a keypress is the failure that actually happened.** The first
-  attempt auto-advanced, and the user's verdict was *"it went way too quick for me to see
-  anything."* An auto-advancing walk produces the *feeling* of having looked without the
+  attempt auto-advanced, and the user's verdict was that it went
+  too fast to see anything. An auto-advancing walk produces the *feeling* of having looked without the
   looking. Bind a key.
 - **`--only <unknown>` must not fall through to walking everything.** A dispatcher whose
   default branch is more side-effectful than its named branches needs an explicit unknown

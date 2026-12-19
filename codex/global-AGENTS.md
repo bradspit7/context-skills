@@ -93,7 +93,7 @@ When the user references something as if it exists — **especially on repeated 
 
 Local-*first*, not local-only: for genuinely external knowledge (library APIs, tool flags, version numbers) web/docs is the correct instrument and grepping the repo is pointless. The discriminator is **"could this plausibly be something we made or pulled?"** — repeated user mention makes the answer almost certainly yes. When ambiguous, local-first costs ~200ms; web-first costs a wrong answer that can get written to memory and propagated to every future session.
 
-**Why this matters** (real example, 2026-05-20): a session treated a locally-extracted, in-repo-committed dataset as a "black box" — web-searched it (found nothing because it's a private decompile), recorded "undocumented" to memory, and ignored the user's repeated "why are you using the other source?" prompts. The data was a 5-second `grep` away. Repeated questioning of a source is the strongest signal something findable is being missed.
+**Why this matters** (real example, 2026-05-20): a session treated a locally-extracted, in-repo-committed dataset as a "black box" — web-searched it (found nothing because it's a private decompile), recorded "undocumented" to memory, and ignored the user's repeated questions about why it was using the other source. The data was a 5-second `grep` away. Repeated questioning of a source is the strongest signal something findable is being missed.
 
 ## Python mutation harnesses
 

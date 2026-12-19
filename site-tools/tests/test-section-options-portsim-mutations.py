@@ -144,10 +144,10 @@ def run_cases(tool_path):
     check("token boundary: sitewide .ql-caption-fig does not make ql-caption a collision or reused",
           r["collisions"] == [] and r["reused"] == [], (r["collisions"], r["reused"]))
     for label, site in (("a compound selector", ".x.ql-caption{color:red}"),
-                        ("a descendant selector", ".sb-row--highlight .ql-caption{color:red}"),
+                        ("a descendant selector", ".ql-row--highlight .ql-caption{color:red}"),
                         ("an :is() list", ":is(.a,.ql-caption)>span{color:red}"),
                         ("an @media block", "@media (max-width:720px){.ql-caption{grid-column:1/-1}}"),
-                        ("an escaped class", ".sb\\-label{color:red}")):
+                        ("an escaped class", ".ql\\-caption{color:red}")):
         r = clash('<div class="ql-caption">x</div>', ".opt-t .ql-caption{margin:0}", site)
         check("token counts: sitewide .ql-caption inside %s is a collision" % label, r["collisions"] == ["ql-caption"], r["collisions"])
 

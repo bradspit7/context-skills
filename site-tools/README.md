@@ -104,7 +104,8 @@ sibling list for the briefing line below.
 ### 1. Section options: several candidate designs of one section
 
 **Tool:** the `section-options` workflow (`~/.claude/workflows/section-options.js`),
-started from the design-variants skill's "section-options" step.
+run per section once the design-variants skill has picked a direction. The
+workflow file's header lists the steps before launch and every argument.
 
 **Main command:** in the main thread, read the project block, then start the
 workflow with it:
@@ -265,7 +266,7 @@ python "$HOME/.claude/site-tools/harden-fragment-css.py" --strip-scripts PAGE.ht
 
 A module inlined inside an article gets its text repainted by the host's
 `(0,1,1)` text-colour rules, because bare module selectors are only `(0,1,0)`
-(measured: navy text on a navy band). The transform prefixes every fragment
+(measured: dark text on a dark band). The transform prefixes every fragment
 selector with the article class, so the module's own colours win, and prepends
 structural neutralizers for the host's list markers and heading borders.
 `--strip-scripts` is the deterministic scrub of a comparison page: an assembler

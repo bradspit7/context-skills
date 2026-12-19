@@ -41,29 +41,29 @@ const MAIN_TOOLS = {
       visual_prefs: `${MAIN_MEM}/site-visual-prefs-wide-rich.md`,
       voice: `${MAIN_MEM}/site_human_voice.md`,
       critical_rule: { label: 'SIDE-STRIPE EXCEPTION', what: 'the side-stripe / left-accent-border exception' },
-      visual_prefs_inline: 'wide + rich, NOT narrow/plain/text-wall; cream-callout rhythm; --ink is LIGHT / --bg dark — do not "correct" the inversion',
-      design_rules_hint: 'palette, the --ink is LIGHT / --bg is dark inversion (do NOT "correct" it), cream-callout rhythm on long content, section rhythm, hero treatment',
-      contrast_note: 'contrast on cream/white surfaces (no white-on-cream button text)',
-      rhythm_note: 'cream rhythm honored',
+      visual_prefs_inline: 'roomy + layered, NOT narrow/plain/text-wall; sandstone-callout rhythm; --fg is PALE / --surface dark — do not "correct" the inversion',
+      design_rules_hint: 'palette, the --fg is PALE / --surface is dark inversion (do NOT "correct" it), sandstone-callout rhythm on long content, section rhythm, hero treatment',
+      contrast_note: 'contrast on sandstone/white surfaces (no white-on-sandstone button text)',
+      rhythm_note: 'sandstone rhythm honored',
     },
     regulated: {
       page_kind: 'regulated',
       scope_files: [`${MAIN_MEM}/claims_products.md`, `${MAIN_MEM}/claims_service_scope.md`, `${MAIN_MEM}/claims_payment_scope.md`, `${MAIN_MEM}/claims_content_framing.md`],
       canon: `${MAIN_MEM}/canonical_facts.yaml`,
-      rules: 'No financing-as-service, Premium-not-at-Northside, no sliding-scale/payment-plan language, "$250/month flat rate", "guaranteed results" banned, Express plan weekly/monthly only.',
+      rules: 'No financing-as-service, Premium-not-at-Northside, no sliding-scale/payment-plan language, "$99/month flat rate", "guaranteed results" banned, Express plan weekly/monthly only.',
       precedence: `Canon precedence (#211): those specific values are convenience copies. Authority order: the OWNING source file (named in ${MAIN_MEM}/canonical_facts.yaml's source: field for each fact — e.g. Premium-not-at-Northside is matrix-owned, not a claims_* file) > ${MAIN_MEM}/canonical_facts.yaml (a derived registry; its canonical: text is reference-only) > this embedded prose. On a registry-vs-source disagreement the owning source wins and the registry is the stale copy. If a regulated fact you'd emit disagrees with canon, take the value from its OWNING source file (never the stale convenience copy) and list the drift in selfReportedRisks.`,
       services_owner: `${MAIN_MEM}/project_location_services_matrix.md`,
     },
     css_links: ['/styles.css', '/redesign.css'],
-    in_article: { prefix: '.article-body', chain: ['section.section.light', 'div.container', 'div.article-body.privacy-content'],
-      note: 'The host repaints text via (0,1,1) rules (.privacy-content h2/h3/p/li/a force dark article colors — on a dark module band that computes navy-on-navy invisible) and leaks li::before dots + h2 border-top bands into inlined modules.' },
-    port_wraps: { dossier: { host: 'svc-aside-wrap', add: 'dossier-wrap', main: 'svc-aside-main', sheet: 'redesign.css', outer: ['section.section.light'], remove: 'aside.svc-aside-cta',
+    in_article: { prefix: '.article-body', chain: ['section.section.light', 'div.container', 'div.article-body.prose-content'],
+      note: 'The host repaints text via (0,1,1) rules (.prose-content h2/h3/p/li/a force dark article colors — on a dark module band that computes dark-on-dark invisible) and leaks li::before dots + h2 border-top bands into inlined modules.' },
+    port_wraps: { fullspan: { host: 'rail-grid-wrap', add: 'fullspan-wrap', main: 'rail-grid-main', sheet: 'redesign.css', outer: ['section.section.light'], remove: 'aside.rail-grid-aside',
       note: 'this section takes the side card\'s column too: about 980px wide in a 1280 window' } },
     cta: { callback_selector: 'a[href$="#request-appointment"]', callback_name: 'Request a Callback', call_name: 'Call' },
     wildcard: {
-      house: 'light article panels inside a dark navy frame, Playfair Display type over Source Sans body, cream callout panels, small uppercase letter-spaced labels and eyebrows, and editorial "dossier" layouts with a fact rail beside a narrative column',
-      palette: 'BRAND COLOUR (fixed for every option, the Wildcard included: the user wants each option to look like it belongs to Example Brand): every colour you paint (text, grounds, borders, rules, shadows, gradients, SVG fills and strokes, dither and pattern fills) is one of DESIGN.md\'s colour tokens, or a tint, shade or transparency of one. The brand hues are deep, lavender, slate, mist and ink-dark. Small purple text on a light ground uses the AA text tokens brand-deep (links) or eyebrow-ink (labels), with brand-deeper for hover and focus, never deep. Grounds and body text use DESIGN.md\'s neutrals and text inks (card-white, light-panel, soft-panel, the creams, the night and wine-night navies, ink, prose-ink, body-ink, callout-ink). A hue from anywhere else, the seed world\'s own colours included, is a defect. Read the values in DESIGN.md\'s front-matter colors: block and its "## Colors" section only; the rest of that file describes the house layout this option may leave. Carry the world\'s colour IDEA into these tokens (how few colours it uses, its contrast, flat or dithered fills), never its hues.',
-      palette_tokens: ['deep', 'lavender', 'slate', 'mist', 'ink-dark', 'brand-deep', 'brand-deeper', 'eyebrow-ink'],
+      house: 'light article panels inside a dark evergreen frame, Playfair Display type over Source Sans body, sandstone callout panels, small uppercase letter-spaced labels and eyebrows, and editorial "fullspan" layouts with a fact rail beside a narrative column',
+      palette: 'BRAND COLOUR (fixed for every option, the Wildcard included: the user wants each option to look like it belongs to Example Brand): every colour you paint (text, grounds, borders, rules, shadows, gradients, SVG fills and strokes, dither and pattern fills) is one of DESIGN.md\'s colour tokens, or a tint, shade or transparency of one. The brand hues are pine, fernleaf, stone, fog and bark. Small green text on a light ground uses the AA text tokens accent-strong (links) or label-ink (labels), with accent-stronger for hover and focus, never pine. Grounds and body text use DESIGN.md\'s neutrals and text inks (paper, pale-panel, quiet-panel, the sandstones, the forest and moss greens, ink, copy-ink, text-ink, note-ink). A hue from anywhere else, the seed world\'s own colours included, is a defect. Read the values in DESIGN.md\'s front-matter colors: block and its "## Colors" section only; the rest of that file describes the house layout this option may leave. Carry the world\'s colour IDEA into these tokens (how few colours it uses, its contrast, flat or dithered fills), never its hues.',
+      palette_tokens: ['pine', 'fernleaf', 'stone', 'fog', 'bark', 'accent-strong', 'accent-stronger', 'label-ink'],
     },
   },
 }
@@ -71,7 +71,7 @@ const MAIN_TOOLS = {
 // ("get creative, and breath NEW life into the website"): the palette text allows new hues that keep the brand's
 // identity, and the block has no palette_mode, so it still gets the token-only check until the site opts in with
 // "project".
-const MAIN_DEC13_PALETTE = 'BRAND (the user, 2026-12-13: the old fixed palette is released; "We need to stay on brand but we need to work outside the box, get creative, and breath NEW life into the website"). Every option, the Wildcard included, must still look like it belongs to Example Brand: a blue-and-purple identity carried through the section, with any new colours used deliberately as a small coherent set. Hues outside DESIGN.md\'s tokens are allowed. Defects: colours that stop the section reading as Example Brand (no blue or purple anywhere), a scattered one-off palette, large stark-white grounds, and any text under 4.5:1 contrast against what is painted behind it. DESIGN.md\'s colors: block lists the live site\'s current values (brand-deep and eyebrow-ink pass AA for small purple text on light grounds); use them where they help, never as a limit.'
+const MAIN_DEC13_PALETTE = 'BRAND (the user, 2026-12-13: the old fixed palette is released; "We need to stay on brand but we need to work outside the box, get creative, and breath NEW life into the website"). Every option, the Wildcard included, must still look like it belongs to Example Brand: a green-and-amber identity carried through the section, with any new colours used deliberately as a small coherent set. Hues outside DESIGN.md\'s tokens are allowed. Defects: colours that stop the section reading as Example Brand (no green or amber anywhere), a scattered one-off palette, large stark-white grounds, and any text under 4.5:1 contrast against what is painted behind it. DESIGN.md\'s colors: block lists the live site\'s current values (accent-strong and label-ink pass AA for small green text on light grounds); use them where they help, never as a limit.'
 const withWildcard = (tools, extra) => ({ site: tools.site, tool: { ...tools.tool, wildcard: { ...tools.tool.wildcard, ...extra } } })
 const MAIN_DEC13 = withWildcard(MAIN_TOOLS, { palette: MAIN_DEC13_PALETTE })
 // The same block opted in: what the site writes to make its palette text the Wildcard's colour rule.
@@ -93,8 +93,8 @@ if (process.argv.includes('--print-fixtures')) {
 }
 // The main fixture's words and paths: none may reach any prompt, schema or manifest of a run with OTHER_TOOLS.
 const MAIN_TOKENS = ['continuation/memory', 'project_design_system', 'site-visual-prefs', 'site_human_voice', 'SIDE-STRIPE', 'side-stripe',
-  'privacy-content', '.article-body', 'request-appointment', 'Request a Callback', 'REQUEST A CALLBACK', 'financing-as-service', 'Premium-not-at-Northside', 'canonical_facts',
-  'dossier', 'svc-aside', 'redesign.css', '/styles.css', 'Example Brand', 'cream', 'Playfair', 'navy', 'lavender', 'wide + rich',
+  'prose-content', '.article-body', 'request-appointment', 'Request a Callback', 'REQUEST A CALLBACK', 'financing-as-service', 'Premium-not-at-Northside', 'canonical_facts',
+  'fullspan', 'rail-grid', 'redesign.css', '/styles.css', 'Example Brand', 'sandstone', 'Playfair', 'evergreen', 'fernleaf', 'roomy + layered',
   'project_location_services_matrix', 'public/']
 
 // ---- harness ----
@@ -251,7 +251,7 @@ console.log('the project\'s values reach the prompts, and no other project\'s do
      `no leak: a run with another project's block carries none of the main fixture's words or paths (${leaked.length ? `leaked: ${leaked.join(', ')}` : 'checked ' + MAIN_TOKENS.length + ' tokens'})`)
   // The scan's positive control (an absence claim needs a probe proven able to find what it looks for): the same scan
   // over a run with the main fixture's block, every main-fixture block switched on, finds every one of those tokens.
-  const mainRun = await runSO({ ...sectionArgs, regulated: true, inArticle: true, portWrap: 'dossier', reference: 'public/locations/x.html',
+  const mainRun = await runSO({ ...sectionArgs, regulated: true, inArticle: true, portWrap: 'fullspan', reference: 'public/locations/x.html',
     wildcard: { seed: 'SEED-MAIN', sourceId: 'x' } })
   const missed = MAIN_TOKENS.filter((t) => !allText(mainRun).includes(t))
   ok(!mainRun.result.error && missed.length === 0,
@@ -562,7 +562,7 @@ console.log('section-options.js (#415, the user, 2026-10-19: the Wildcard keeps 
      'brand wildcard: its designer is told the look never costs the reader (no word cap; nothing only for the world; the first block answers with the project\'s call and callback links)')
   const v7 = (WV.match(/^7\. BRAND COLOUR \(category palette\).*$/m) || [''])[0]
   const v8 = (WV.match(/^8\. THE READER BEFORE THE LOOK \(category reader\).*$/m) || [''])[0]
-  ok(/front-matter colors: block/.test(v7) && /a hue from anywhere else is a defect/.test(v7) && v7.includes('The brand tokens: deep, lavender, slate, mist, ink-dark, brand-deep, brand-deeper, eyebrow-ink.')
+  ok(/front-matter colors: block/.test(v7) && /a hue from anywhere else is a defect/.test(v7) && v7.includes('The brand tokens: pine, fernleaf, stone, fog, bark, accent-strong, accent-stronger, label-ink.')
        && v7.includes(MAIN_TOOLS.tool.wildcard.palette) && /Its colours are NOT skipped/.test(WV) && !/\(palette, faces/.test(WV),
      'brand wildcard: its verify checks every painted colour against the tokens and the project\'s colour rule (category palette), and no longer lists the palette as skipped')
   ok(/exists only to carry the world/.test(v8) && /first block that does not answer/.test(v8) && /Length alone is not a defect/.test(v8),
@@ -785,29 +785,29 @@ console.log('the rendered checks: the verifier runs them first, Measure relays t
 console.log('section-options.js (2026-10-18, #415(e): service-page options shown and measured at their port geometry):')
 {
   const base = { ...sectionArgs, inArticle: true, reference: 'sandbox/test/ref.html', callbackMaxPx: 844 }
-  const pw = await runSO({ ...base, portWrap: 'dossier' }, { verify: { a: cleanV, b: cleanV }, compare: { ...COMPARE_OK, portWrapUnhosted: [] } })
+  const pw = await runSO({ ...base, portWrap: 'fullspan' }, { verify: { a: cleanV, b: cleanV }, compare: { ...COMPARE_OK, portWrapUnhosted: [] } })
   const off = await runSO(base, { verify: { a: cleanV, b: cleanV } })
   const PM = pw.byLabel['measure:a'] || '', PV = pw.byLabel['verify:a'] || ''
-  ok(PM.includes('--port-wrap dossier') && PV.includes('--port-wrap dossier') && /at the width it will ship at \(the port gives the page's \.svc-aside-wrap the class \.dossier-wrap and removes its aside\.svc-aside-cta/.test(PV)
+  ok(PM.includes('--port-wrap fullspan') && PV.includes('--port-wrap fullspan') && /at the width it will ship at \(the port gives the page's \.rail-grid-wrap the class \.fullspan-wrap and removes its aside\.rail-grid-aside/.test(PV)
        && !(off.byLabel['measure:a'] || '').includes('--port-wrap') && !/--port-wrap|will ship at/.test(off.byLabel['verify:a'] || ''),
-     'portWrap: Measure and the verifier\'s renderer run at the port width (--port-wrap dossier); without portWrap neither does')
-  ok(pw.manifest._so.port_wrap === 'dossier' && !('port_wrap' in off.manifest._so),
+     'portWrap: Measure and the verifier\'s renderer run at the port width (--port-wrap fullspan); without portWrap neither does')
+  ok(pw.manifest._so.port_wrap === 'fullspan' && !('port_wrap' in off.manifest._so),
      'portWrap: the compare manifest asks section-options-compare.py for the port wrap\'s frame script; without portWrap it does not')
-  ok(JSON.stringify(pw.result.portWrap) === '{"name":"dossier","host":"svc-aside-wrap","add":"dossier-wrap","remove":"aside.svc-aside-cta","widened":true,"unhosted":[],"warning":null}' && off.result.portWrap === null
+  ok(JSON.stringify(pw.result.portWrap) === '{"name":"fullspan","host":"rail-grid-wrap","add":"fullspan-wrap","remove":"aside.rail-grid-aside","widened":true,"unhosted":[],"warning":null}' && off.result.portWrap === null
        && /portWrapUnhosted/.test(pw.byLabel.compare || '') && !pw.result.compareWarnings.length,
      'portWrap: result.portWrap names the project\'s wrap, widened once compare.json was written and checked and every shown page has its host')
   // compare-choices' check refused the written compare.json (ok false) while every shown page has the host: only
   // compareOk stands between this and "widened".
-  const failedRelay = await runSO({ ...base, portWrap: 'dossier' }, { compare: { ...COMPARE_OK, ok: false, check: 2, checkTail: 'COMPARE-CHOICES REFUSED x', portWrapUnhosted: [] } })
+  const failedRelay = await runSO({ ...base, portWrap: 'fullspan' }, { compare: { ...COMPARE_OK, ok: false, check: 2, checkTail: 'COMPARE-CHOICES REFUSED x', portWrapUnhosted: [] } })
   ok(failedRelay.result.portWrap.widened === false && failedRelay.result.compareOk === false,
      'portWrap: a compare step that did not complete is never read as widened')
   // Codex 20261101-203844-4bb4ff finding 5: the frame script widens nothing on a page with no host, quietly, so a page
   // in portWrapUnhosted (or no list at all) is never read as widened and is said in the log, the result and nextStep.
-  const unhosted = await runSO({ ...base, portWrap: 'dossier' }, { compare: { ...COMPARE_OK, portWrapUnhosted: ['/locations/y.html'] } })
-  const unknown = await runSO({ ...base, portWrap: 'dossier' }, { compare: COMPARE_OK })
+  const unhosted = await runSO({ ...base, portWrap: 'fullspan' }, { compare: { ...COMPARE_OK, portWrapUnhosted: ['/locations/y.html'] } })
+  const unknown = await runSO({ ...base, portWrap: 'fullspan' }, { compare: COMPARE_OK })
   ok(unhosted.result.portWrap.widened === false && JSON.stringify(unhosted.result.portWrap.unhosted) === '["/locations/y.html"]'
-       && unhosted.result.compareWarnings.some((w) => /on \/locations\/y\.html the section has no \.svc-aside-wrap host/.test(w))
-       && unhosted.logs.some((l) => /WARNING .*no \.svc-aside-wrap host/.test(l)) && /Tell the user first: portWrap "dossier": on \/locations\/y\.html/.test(unhosted.result.nextStep)
+       && unhosted.result.compareWarnings.some((w) => /on \/locations\/y\.html the section has no \.rail-grid-wrap host/.test(w))
+       && unhosted.logs.some((l) => /WARNING .*no \.rail-grid-wrap host/.test(l)) && /Tell the user first: portWrap "fullspan": on \/locations\/y\.html/.test(unhosted.result.nextStep)
        && unknown.result.portWrap.widened === false && unknown.result.portWrap.unhosted === null && unknown.result.compareWarnings.some((w) => /did not report whether each shown page has/.test(w)),
      'portWrap: a shown page with no host (or no host report at all) is never widened, and the log, compareWarnings and nextStep say so')
   const typo = await runSO({ ...base, portWrap: 'dosier' })

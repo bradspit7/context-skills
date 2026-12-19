@@ -6,10 +6,10 @@ Shared website tool, installed at ~/.claude/site-tools/. The project's values co
 from one website project's scripts/harden-fragment-css.py, which added --port-wrap and the UTF-8 console
 setup to two other projects' identical August copies; nothing in theirs is missing from it.
 
-Why (#161; the "privacy-content color-bleed", measured 2026-07-02):
-a module inlined inside .article-body.privacy-content gets its text REPAINTED by the
-host's (0,1,1) text-color rules (.privacy-content h2/h3/p/li/a) because bare BEM module
-selectors are only (0,1,0) -- on a dark band that computes navy-on-navy (invisible).
+Why (#161; the "prose-content color-bleed", measured 2026-07-02):
+a module inlined inside .article-body.prose-content gets its text REPAINTED by the
+host's (0,1,1) text-color rules (.prose-content h2/h3/p/li/a) because bare BEM module
+selectors are only (0,1,0) -- on a dark band that computes dark-on-dark (invisible).
 Fix = prefix every fragment selector with the ancestor class the module sits under
 (.article-body ...) -> (0,2,0)+ beats (0,1,1) while preserving the designer's intended
 colors. (A blanket color:inherit neutralizer is WRONG: at the specificity needed to beat
@@ -34,7 +34,7 @@ instruction is not a gate; this is.
 
 --port-wrap NAME (with --strip-scripts; added 2026-10-18, #415(e)) also shows each option at the
 width it will ship at when the port removes the section's side card: section-options-measure.py's
-apply_port_wrap() adds the port's class to every host wrapper (for example, .svc-aside-wrap gets .dossier-wrap)
+apply_port_wrap() adds the port's class to every host wrapper (for example, .rail-grid-wrap gets .fullspan-wrap)
 and, when the page does not load the wrap's sheet, inlines the shared rule read from that sheet in the docroot.
 NAME is one of the project's port_wraps. One run's assembler mirrored the three-column wrapper without it,
 so every option sat in the ~640px middle column of a 1280 window (the port is about 980). The JSON adds

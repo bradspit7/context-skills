@@ -33,14 +33,14 @@ plus sectionHeightPx, sectionWidthPx and viewportHeight, so a caller can express
 The fragment is rendered the way a page shows it once its scripts are off: its <script> blocks stripped and any
 JS-resolved reveal base state neutralised (harden-fragment-css.py's own functions), inside the project's article
 host chain with --in-article (for example <section class="section light"><div class="container"><div class="article-body
-privacy-content">), with the in-article prefix applied in memory (idempotent, so an already hardened file is
+prose-content">), with the in-article prefix applied in memory (idempotent, so an already hardened file is
 unchanged). Stylesheets: the <link rel="stylesheet"> hrefs of --reference, else --css (default the project's
 css_links), served from the docroot by a throwaway local server; the file on disk is never written.
 
 --port-wrap NAME renders it at the width it will SHIP at when the port removes the section's side card
 (added 2026-10-18, #415(e)): inside the real page's grid (the wrap's outer chain, then its host element
 with the port's class added, then its main column; then the article chain with --in-article), where the wrap's
-sheet gives the main column the card's place (for example .svc-aside-wrap gets .dossier-wrap, from redesign.css,
+sheet gives the main column the card's place (for example .rail-grid-wrap gets .fullspan-wrap, from redesign.css,
 columns 2-3 at 961px and up). A page that does not load that sheet does not carry the rule, so it is inlined, READ
 from the docroot's copy at run time (never copied here); a sheet without the rule is exit 2. port_wraps,
 apply_port_wrap() and port_wrap_css() are also what the page scrub (harden-fragment-css.py --strip-scripts
@@ -1394,16 +1394,16 @@ def selftest():
           rc == 0 and row.get("callbackText") == "Request a callback" and row.get("callbackRule") == "callback-words" and (row.get("callbackPx") or -1) >= 70,
           (row.get("callbackText"), row.get("callbackRule"), row.get("callbackPx")))
 
-    # ---- 2026-10-18 (#415(e)): the port width (--port-wrap dossier) ----
-    css = ("/* .dossier-wrap .x{color:red} in a comment */ .unrelated{color:red}"
-           ".dossier-wrapper .svc-aside-main{grid-column:1}"
-           "@media (min-width:961px){.dossier-wrap .svc-aside-main{grid-column:2 / -1}.other{color:blue}}"
-           "@media (max-width:960px){.svc-aside-wrap.dossier-wrap{grid-template-rows:auto auto}}"
+    # ---- 2026-10-18 (#415(e)): the port width (--port-wrap fullspan) ----
+    css = ("/* .fullspan-wrap .x{color:red} in a comment */ .unrelated{color:red}"
+           ".fullspan-wrapper .rail-grid-main{grid-column:1}"
+           "@media (min-width:961px){.fullspan-wrap .rail-grid-main{grid-column:2 / -1}.other{color:blue}}"
+           "@media (max-width:960px){.rail-grid-wrap.fullspan-wrap{grid-template-rows:auto auto}}"
            "@keyframes k{from{opacity:0}}")
-    rules = port_wrap_rules(css, "dossier-wrap")
-    check("port wrap: the rules naming .dossier-wrap, inside their @media, never a comment, .dossier-wrapper or a neighbour",
-          rules == ["@media (min-width:961px){.dossier-wrap .svc-aside-main{grid-column:2 / -1}}",
-                    "@media (max-width:960px){.svc-aside-wrap.dossier-wrap{grid-template-rows:auto auto}}"], rules)
+    rules = port_wrap_rules(css, "fullspan-wrap")
+    check("port wrap: the rules naming .fullspan-wrap, inside their @media, never a comment, .fullspan-wrapper or a neighbour",
+          rules == ["@media (min-width:961px){.fullspan-wrap .rail-grid-main{grid-column:2 / -1}}",
+                    "@media (max-width:960px){.rail-grid-wrap.fullspan-wrap{grid-template-rows:auto auto}}"], rules)
     try:
         real_site = load_site()
     except ValueError:
@@ -1416,71 +1416,71 @@ def selftest():
     else:
         print("SKIP port wrap: no project with section-options port_wraps here, so no real sheet was read")
     with open(os.path.join(docroot, "styles.css"), "w", encoding="utf-8") as fh:  # the real grid, in short
-        fh.write("body{margin:0}.svc-aside-wrap{max-width:1480px;margin:0 auto;padding:0 24px;display:grid;"
-                 "grid-template-columns:220px minmax(0,1fr) 300px;gap:18px 32px}.svc-aside-main{grid-column:2;grid-row:1;min-width:0}"
-                 "@media (max-width:960px){.svc-aside-wrap{grid-template-columns:1fr;padding:0 20px}.svc-aside-main{grid-column:1;grid-row:2}}")
+        fh.write("body{margin:0}.rail-grid-wrap{max-width:1480px;margin:0 auto;padding:0 24px;display:grid;"
+                 "grid-template-columns:220px minmax(0,1fr) 300px;gap:18px 32px}.rail-grid-main{grid-column:2;grid-row:1;min-width:0}"
+                 "@media (max-width:960px){.rail-grid-wrap{grid-template-columns:1fr;padding:0 20px}.rail-grid-main{grid-column:1;grid-row:2}}")
     with open(os.path.join(docroot, "redesign.css"), "w", encoding="utf-8") as fh:
         fh.write(css)
-    rc, r = run(near, css_hrefs=["/styles.css"], port_wrap="dossier")
+    rc, r = run(near, css_hrefs=["/styles.css"], port_wrap="fullspan")
     wid = {x["width"]: x.get("sectionWidthPx") for x in r.get("widths", [])}
     check("port wrap: at 1280 the section takes the side card's column too (980 px, not the 648 px middle column); 350 at 390",
           rc == 0 and 975 <= (wid.get(1280) or 0) <= 985 and wid.get(390) == 350 and (r.get("portWrap") or {}).get("rule") == "inlined",
           (rc, r.get("error"), wid, r.get("portWrap")))
-    rc, r = run(near, css_hrefs=["/styles.css", "/redesign.css"], port_wrap="dossier", widths=(1280,))
+    rc, r = run(near, css_hrefs=["/styles.css", "/redesign.css"], port_wrap="fullspan", widths=(1280,))
     check("port wrap: a page that loads redesign.css itself gets no inlined copy and is still at the port width",
           rc == 0 and (r.get("portWrap") or {}).get("rule") == "sheet-linked" and 975 <= ((r.get("widths") or [{}])[0].get("sectionWidthPx") or 0) <= 985,
           (rc, r.get("portWrap"), r.get("widths")))
     bare = tempfile.mkdtemp(prefix="so-measure-norule-")
     with open(os.path.join(bare, "redesign.css"), "w", encoding="utf-8") as fh:
-        fh.write(".dossier-wrapper{color:red}")
-    rc, r = measure(near, "t", fixture_site(bare), css_hrefs=[], port_wrap="dossier", checks=False)
-    check("port wrap: a sheet with no .dossier-wrap rule is exit 2 with the reason, never a narrow render called the port",
-          rc == 2 and "no rule naming .dossier-wrap" in r.get("error", ""), (rc, r.get("error")))
-    rc, r = measure(near, "t", fixture_site(bare), css_hrefs=["/redesign.css"], port_wrap="dossier", checks=False)
+        fh.write(".fullspan-wrapper{color:red}")
+    rc, r = measure(near, "t", fixture_site(bare), css_hrefs=[], port_wrap="fullspan", checks=False)
+    check("port wrap: a sheet with no .fullspan-wrap rule is exit 2 with the reason, never a narrow render called the port",
+          rc == 2 and "no rule naming .fullspan-wrap" in r.get("error", ""), (rc, r.get("error")))
+    rc, r = measure(near, "t", fixture_site(bare), css_hrefs=["/redesign.css"], port_wrap="fullspan", checks=False)
     try:
-        apply_port_wrap('<html><head><link rel="stylesheet" href="/redesign.css"></head><body><div class="svc-aside-wrap">A</div></body></html>',
-                        "dossier", bare, SITE.port_wraps)
+        apply_port_wrap('<html><head><link rel="stylesheet" href="/redesign.css"></head><body><div class="rail-grid-wrap">A</div></body></html>',
+                        "fullspan", bare, SITE.port_wraps)
         page_err = ""
     except ValueError as e:
         page_err = str(e)
     check("port wrap: a LINKED redesign.css without the rule is refused too (Measure exit 2; the page scrub raises), never called sheet-linked",
-          rc == 2 and "no rule naming .dossier-wrap" in r.get("error", "") and "no rule naming .dossier-wrap" in page_err, (rc, r.get("error"), page_err))
+          rc == 2 and "no rule naming .fullspan-wrap" in r.get("error", "") and "no rule naming .fullspan-wrap" in page_err, (rc, r.get("error"), page_err))
     rc, r = run(near, port_wrap="dosier")
     check("port wrap: an unknown wrap is exit 2", rc == 2 and "unknown --port-wrap" in r.get("error", ""), (rc, r.get("error")))
 
     # the comparison page (harden-fragment-css.py --strip-scripts --port-wrap runs this)
     page = ('<!DOCTYPE html><html><head><link rel="stylesheet" href="/styles.css?v=1"><style>.cmp{}</style>\n</head><body>'
-            '<!-- <div class="svc-aside-wrap"> --><div class="svc-aside-wrap"><div class="svc-aside-main">A</div></div>'
-            "<div class='x svc-aside-wrap' data-note=\"a > b\"><p>B</p></div><div class=\"svc-aside-wrapper\">C</div>"
-            '<script>var s = \'<div class="svc-aside-wrap">\';</script></body></html>')
-    out, st = apply_port_wrap(page, "dossier", docroot, SITE.port_wraps)
+            '<!-- <div class="rail-grid-wrap"> --><div class="rail-grid-wrap"><div class="rail-grid-main">A</div></div>'
+            "<div class='x rail-grid-wrap' data-note=\"a > b\"><p>B</p></div><div class=\"rail-grid-wrapper\">C</div>"
+            '<script>var s = \'<div class="rail-grid-wrap">\';</script></body></html>')
+    out, st = apply_port_wrap(page, "fullspan", docroot, SITE.port_wraps)
     block = out[out.find('<style id="cmp-port-width">'):out.find("</style>", out.find('<style id="cmp-port-width">'))]
-    check("port wrap on the comparison page: the class goes on every real .svc-aside-wrap (not a comment, a script or .svc-aside-wrapper) and the rule goes before </head>",
-          st == {"name": "dossier", "hosts": 2, "classed": 2, "rule": "inlined"}
-          and '<div class="svc-aside-wrap dossier-wrap"><div class="svc-aside-main">A' in out
-          and "<div class='x svc-aside-wrap dossier-wrap' data-note=\"a > b\">" in out
-          and '<!-- <div class="svc-aside-wrap"> -->' in out and 'class="svc-aside-wrapper"' in out
-          and "var s = '<div class=\"svc-aside-wrap\">'" in out
+    check("port wrap on the comparison page: the class goes on every real .rail-grid-wrap (not a comment, a script or .rail-grid-wrapper) and the rule goes before </head>",
+          st == {"name": "fullspan", "hosts": 2, "classed": 2, "rule": "inlined"}
+          and '<div class="rail-grid-wrap fullspan-wrap"><div class="rail-grid-main">A' in out
+          and "<div class='x rail-grid-wrap fullspan-wrap' data-note=\"a > b\">" in out
+          and '<!-- <div class="rail-grid-wrap"> -->' in out and 'class="rail-grid-wrapper"' in out
+          and "var s = '<div class=\"rail-grid-wrap\">'" in out
           and 0 <= out.find('<style id="cmp-port-width">') < out.find("</head>")
-          and ".dossier-wrap .svc-aside-main{grid-column:2 / -1}" in block and ".unrelated" not in block, (st, out[:600]))
-    out2, st2 = apply_port_wrap(out, "dossier", docroot, SITE.port_wraps)
+          and ".fullspan-wrap .rail-grid-main{grid-column:2 / -1}" in block and ".unrelated" not in block, (st, out[:600]))
+    out2, st2 = apply_port_wrap(out, "fullspan", docroot, SITE.port_wraps)
     check("port wrap on the comparison page: a second run changes nothing (no second class, no second rule)",
-          out2 == out and st2 == {"name": "dossier", "hosts": 2, "classed": 0, "rule": "present"}, st2)
-    linked, st3 = apply_port_wrap(page.replace("/styles.css?v=1", "/redesign.css?v=9"), "dossier", docroot, SITE.port_wraps)
+          out2 == out and st2 == {"name": "fullspan", "hosts": 2, "classed": 0, "rule": "present"}, st2)
+    linked, st3 = apply_port_wrap(page.replace("/styles.css?v=1", "/redesign.css?v=9"), "fullspan", docroot, SITE.port_wraps)
     check("port wrap on the comparison page: a page that loads redesign.css gets the class and no inlined copy",
           st3["rule"] == "sheet-linked" and "cmp-port-width" not in linked and st3["classed"] == 2, st3)
-    attrs = ('<!DOCTYPE html><html><head></head><body><div data-class="svc-aside-wrap" class="svc-aside-wrap">A</div>'
-             '<div class=svc-aside-wrap>B</div><div title=\'x class="svc-aside-wrap"\' class="other">C</div></body></html>')
-    out4, st4 = apply_port_wrap(attrs, "dossier", docroot, SITE.port_wraps)
+    attrs = ('<!DOCTYPE html><html><head></head><body><div data-class="rail-grid-wrap" class="rail-grid-wrap">A</div>'
+             '<div class=rail-grid-wrap>B</div><div title=\'x class="rail-grid-wrap"\' class="other">C</div></body></html>')
+    out4, st4 = apply_port_wrap(attrs, "fullspan", docroot, SITE.port_wraps)
     check("port wrap on the comparison page: the real class attribute gets the class, quoted or not, never a data-class or text inside another attribute",
-          st4 == {"name": "dossier", "hosts": 2, "classed": 2, "rule": "inlined"}
-          and '<div data-class="svc-aside-wrap" class="svc-aside-wrap dossier-wrap">A' in out4
-          and '<div class="svc-aside-wrap dossier-wrap">B' in out4
-          and '<div title=\'x class="svc-aside-wrap"\' class="other">C' in out4, (st4, out4[out4.find("<body>"):]))
+          st4 == {"name": "fullspan", "hosts": 2, "classed": 2, "rule": "inlined"}
+          and '<div data-class="rail-grid-wrap" class="rail-grid-wrap fullspan-wrap">A' in out4
+          and '<div class="rail-grid-wrap fullspan-wrap">B' in out4
+          and '<div title=\'x class="rail-grid-wrap"\' class="other">C' in out4, (st4, out4[out4.find("<body>"):]))
     rules_seen = []
     for head in ('<!-- <link rel="stylesheet" href="/redesign.css"> -->', '<link rel="stylesheet" media="print" href="/redesign.css">',
                  '<link rel="stylesheet" href="/missing/redesign.css">'):
-        _o, s = apply_port_wrap('<html><head>%s</head><body><div class="svc-aside-wrap">A</div></body></html>' % head, "dossier", docroot, SITE.port_wraps)
+        _o, s = apply_port_wrap('<html><head>%s</head><body><div class="rail-grid-wrap">A</div></body></html>' % head, "fullspan", docroot, SITE.port_wraps)
         rules_seen.append(s["rule"])
     check("port wrap on the comparison page: a commented-out, print-only or other-folder redesign.css link loads no rule, so the rule is inlined",
           rules_seen == ["inlined", "inlined", "inlined"], rules_seen)
@@ -1792,8 +1792,8 @@ def fixture_site(docroot):
     """The selftest's project: one real site's markup shape (a realistic host chain and port wrap), no project's facts."""
     return Site(docroot, css_links=[],
                 in_article={"prefix": ".article-body", "chain": ["section.section.light", "div.container",
-                                                                 "div.article-body.privacy-content"]},
-                port_wraps={"dossier": {"host": "svc-aside-wrap", "add": "dossier-wrap", "main": "svc-aside-main",
+                                                                 "div.article-body.prose-content"]},
+                port_wraps={"fullspan": {"host": "rail-grid-wrap", "add": "fullspan-wrap", "main": "rail-grid-main",
                                         "sheet": "redesign.css", "outer": ["section.section.light"]}},
                 cta={"callback_selector": 'a[href$="#request-appointment"]'})
 

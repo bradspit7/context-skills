@@ -20,7 +20,7 @@ decision's "pages", plus one private key the workflow fills and this script remo
           "at": "[id^=\\"callback-box\\"]", optional: the selector each frame scrolls to (default: that, for
                                              replace_id; none for replace_text)
           "rollout_pages": 4,              optional: how many of the pages carrying it the decision shows
-          "port_wrap": "dossier",          optional: one of the project's port_wraps
+          "port_wrap": "fullspan",          optional: one of the project's port_wraps
           "reference": "site/x.html"}      optional: the locked markup; a dirty one is a WARNING
 
 A choice may carry "_caution": the caution for the user, kept whole at the end of its text while the text is cut

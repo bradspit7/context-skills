@@ -20,10 +20,10 @@ PORT MECHANICS (arguments, because they vary per port; read off a real port):
                         under the docroot, else /__portsim__/<file name>), so root-relative links resolve.
   --replace SEL         the element(s) the fragment replaces. Every match is removed, and the fragment goes where
                         the first match (document order) was. A selector list or a `~` range spans several blocks:
-                        one port replaced '.svc-aside-main > .article-body > *' (both opening H2 blocks).
-  --remove SEL          element(s) deleted outright: the side card, 'aside.svc-aside-cta'. Repeatable.
+                        one port replaced '.rail-grid-main > .article-body > *' (both opening H2 blocks).
+  --remove SEL          element(s) deleted outright: the side card, 'aside.rail-grid-aside'. Repeatable.
   --add-class SEL=CLASS add CLASS to every match. Repeatable. --port-wrap NAME is the project's port wrap NAME as
-                        an --add-class (for example .svc-aside-wrap=dossier-wrap, the shared redesign.css hook that
+                        an --add-class (for example .rail-grid-wrap=fullspan-wrap, the shared redesign.css hook that
                         gives the main column the removed card's place). When the reference does not load the wrap's
                         sheet (one site's service pages load only styles.css), that shared rule is read from the docroot's
                         copy and put in the composed pages' head, as the port must carry it (section-options-measure.py's
@@ -572,7 +572,7 @@ def simulate(fragments, reference_html, replace, site, remove=(), add_class=(), 
         elif not os.path.isfile(os.path.join(docroot, lp)):
             res["warnings"].append("stylesheet %s not found under the docroot" % h)
     local_css = ["/" + M.local_path(h) for h in css if M.local_path(h) is not None]
-    # 2026-10-18 (#415(e)): --dossier-wrap added the class, but one page loaded only styles.css, so
+    # 2026-10-18 (#415(e)): --fullspan-wrap added the class, but one page loaded only styles.css, so
     # nothing styled it and the option stayed in the 648px middle column at 1280 (the port shipped at 980). A
     # port-wrap class the reference's sheets do not carry gets its shared rule (the project's port_wraps /
     # section-options-measure.py's port_wrap_css, read from the docroot's sheet) in the composed pages' head.

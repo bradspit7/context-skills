@@ -20,9 +20,11 @@ pass unchanged.
 DOMAIN_PROPERTIES is configuration: a JSON object in the file GSC_DOMAIN_PROPERTIES_FILE names
 (default ~/.claude/gsc-domain-properties.json), mapping each lowercase domain to the property the
 account really holds, for example
-  {"example.com": "https://example.com/", "example.org": "sc-domain:example.org"}
-Keys starting with "_" are comments and are skipped. Each entry must come from the project's own
-source (the property its reporting script reads), never a guess. A missing or unreadable file is an
+  {"_example.com": "scripts/search-report.py:77 (SITE = https://example.com/)",
+   "example.com": "https://example.com/"}
+Keys starting with "_" are comments and are skipped. Every entry MUST cite its authoritative project
+source file (the property its reporting script reads), in a "_<domain>" comment key holding
+<file>:<line>, as above; never guess a domain's property. A missing or unreadable file is an
 empty map: only the regexFilter deny and the whitespace and malformed-prefix checks apply.
 
 Predicate (this file is the authority): tool_name is mcp__<server>__<tool> for one of
@@ -63,8 +65,8 @@ MESSAGE = ("search_analytics ignores regexFilter: use queryFilter or pageFilter 
            "filterOperator includingRegex (no regex: prefix)")
 
 # Explicit per-credential domain -> Search Console property map, read from configuration (see the
-# docstring). Every entry MUST come from its authoritative project source file; never guess a domain's
-# property.
+# docstring). Every entry MUST cite its authoritative project source file (a "_<domain>": "<file>:<line>"
+# comment key beside it); never guess a domain's property.
 DOMAIN_PROPERTIES_FILE = os.environ.get("GSC_DOMAIN_PROPERTIES_FILE") or os.path.join(
     os.path.expanduser("~"), ".claude", "gsc-domain-properties.json")
 

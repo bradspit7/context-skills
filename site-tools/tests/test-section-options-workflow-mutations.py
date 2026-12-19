@@ -149,11 +149,11 @@ MUTANTS = [
      [LEAK, "project values: the regulated clause"]),
     ("the contrast note is the main fixture's again",
      "${CONTRAST_NOTE}; no decorative-only control",
-     "contrast on cream/white surfaces (no white-on-cream button text); no decorative-only control",
+     "contrast on sandstone/white surfaces (no white-on-sandstone button text); no decorative-only control",
      [LEAK, "project values: verify item 3"]),
     ("the rhythm note is the main fixture's again",
      "on-theme (no flat un-themed slab, ${RHYTHM_NOTE})",
-     "on-theme (no flat un-themed slab, cream rhythm honored)",
+     "on-theme (no flat un-themed slab, sandstone rhythm honored)",
      [LEAK, "project values: verify item 3"]),
     ("inArticle defaults on without an in_article block",
      "const IN_ARTICLE = typeof a.inArticle === 'boolean' ? a.inArticle : !!IA",
@@ -189,7 +189,7 @@ MUTANTS = [
      [LEAK, "project values: the callback selector"]),
     ("the port wraps are the main fixture's hardcoded table again",
      "const PORT_WRAPS = isObj(T.port_wraps) ? T.port_wraps : {}",
-     "const PORT_WRAPS = { dossier: { host: 'svc-aside-wrap', add: 'dossier-wrap' } }",
+     "const PORT_WRAPS = { fullspan: { host: 'rail-grid-wrap', add: 'fullspan-wrap' } }",
      ["portWrap: Measure and the verifier", "portWrap: result.portWrap names"]),
     ("the project's own PRODUCT.md path is ignored",
      "const PRODUCT_FILE = typeof DC.product === 'string' && DC.product ? DC.product : 'PRODUCT.md'",
@@ -218,7 +218,7 @@ MUTANTS = [
      ["commands: harden passes"]),
     ("the designers are told the main fixture's article host, not the project's",
      "this section will be inlined INSIDE ${IA_HOST} on the production page (host chain: ${IA_CHAIN.join(' > ')}).",
-     "this section will be inlined INSIDE .article-body.privacy-content on the production page.",
+     "this section will be inlined INSIDE .article-body.prose-content on the production page.",
      ["commands: harden passes"]),
     ("Measure loses the locked-content check",
      "${LOCKED_ON && REPLACE_ID ? ` --locked-id \"${REPLACE_ID}\"` : ''}",
@@ -570,7 +570,7 @@ MUTANTS = [
     ("the old palette-dropping paragraph is back in the wildcard designer's prompt",
      "Open to you: layout, section order, type, graphics, interaction, and which of the section's facts you carry here "
      "(the rest of the page still carries the others). Fixed: ${PALETTE_BY_PROJECT ? \"the project's colour rule\" : 'the brand colours'} and the reader's time (rules 5 and 6 below).",
-     "Do not reproduce that palette, those faces used that way, cream callouts, that label look or the dossier layout. "
+     "Do not reproduce that palette, those faces used that way, sandstone callouts, that label look or the fullspan layout. "
      "Everything about the look is open to you: palette, type, layout, section order, word count, and which of the "
      "section's facts you carry here (the rest of the page still carries the others).",
      ["brand wildcard: the captured design prompt no longer tells it to drop the palette", PM_DESIGN]),

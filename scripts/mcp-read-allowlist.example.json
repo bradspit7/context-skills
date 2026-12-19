@@ -1,0 +1,21 @@
+{
+  "_note": "EXAMPLE. Install as ~/.claude/mcp-read-allowlist.json, and keep the committed copy in your own tooling repo. Verified READ tools per guarded MCP server, read on every call by mcp-read-allowlist-guard.py from beside itself (live: ~/.claude/mcp-read-allowlist.json, seeded by the bootstrap script from the committed copy). A guarded server's tool runs only when its EXACT name is in read_tools: no patterns, no prefixes. Every other tool of that server, including one the server adds later, is denied. Add a name HERE (the committed copy) only after checking the tool cannot write or spend, and add it to the test that pins this list; the bootstrap script installs it on every machine. The user's own names are a separate, machine-local file, ~/.claude/mcp-owner-grants.json, which is never committed and which the bootstrap script never overwrites: the user allows a tool on one machine by running python $HOME/.claude/mcp-owner-grants.py add <tool> themselves, in their own terminal, and it stays allowed until they remove it (remove <tool>; --list shows them). A name the user adds to the live read list by hand is kept too: the next bootstrap moves it into that file before installing this one. So a name TAKEN OFF this list becomes one of the user's on every machine that had it: after dropping a name, have the user run remove <tool> there. An agent may not write either live file (guard_cards.py, the owner-grants cards). A new server also needs the guard's MATCHER and the bootstrap script's two matcher lines (the test fails until they agree). The server key is the segment between mcp__ and __ in the tool names (for a claude.ai connector, an id that differs per account); ad-platform-server and the tool names below are examples.",
+  "servers": {
+    "ad-platform-server": {
+      "label": "an ad platform server (it can create, edit and spend)",
+      "checked": {
+        "date": "<YYYY-MM-DD>",
+        "machine": "a desktop",
+        "against": "the live tool list in the main session's deferred tool list: every name sorted into read (listed here), unsure and write (both left off, so denied)"
+      },
+      "read_tools": [
+        "ads_get_ad_accounts",
+        "ads_get_ad_entities",
+        "ads_get_creatives",
+        "ads_get_field_context",
+        "ads_insights_performance_trend",
+        "ads_library_search"
+      ]
+    }
+  }
+}

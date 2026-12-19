@@ -1,7 +1,7 @@
 export const meta = {
   name: 'section-options',
   description: 'The /overdrive N-option-sandbox flow as a reusable ritual for any website project with a site-tools.json section-options block: fan N (2-4) parallel design treatments of ONE page section out to Opus designers, adversarially verify EACH option (a11y / no-JS / duplicate-control / payload-&-SEO-fidelity / voice / theme, starting from the deterministic checks) and PATCH the real defects, re-check them by rendering (axe-core, WebKit iPhone profiles, focus, painted contrast, locked content, callback position), then write compare.json for the shared compare-choices.py page (Keep as is first, each option applied to the real page, Codex last) so the user picks. Returns the compare.json path + per-option summary. User-pick + integration into the real page happen OUTSIDE this workflow.',
-  whenToUse: 'When a section needs a real visual rethink and you want the user to choose between distinct treatments instead of iterating one guess. Each option is a self-contained, scoped fragment that keeps the section\'s LOCKED function verbatim (form endpoint + hidden fields + attribution class + anti-spam slot + every SEO keyword/data point), so the chosen one lifts straight into the page. The per-option adversarial verify is what caught + fixed a <legend>-a11y bug and a no-JS location desync before the user ever scrolled. Pass the project block: args.siteTools = the JSON `python "$HOME/.claude/site-tools/sitetools.py" args section-options` prints (the run refuses without it). Optional: a Wildcard option in the brand colours but free of the house layout (args.wildcard, seeded by impeccable concept-seed) and a callback-position limit the Measure stage enforces (args.callbackMaxPx). The design-variants skill owns the run: read its "section-options" step first (the user picks the structures; Codex runs beside it).',
+  whenToUse: 'When a section needs a real visual rethink and you want the user to choose between distinct treatments instead of iterating one guess. Each option is a self-contained, scoped fragment that keeps the section\'s LOCKED function verbatim (form endpoint + hidden fields + attribution class + anti-spam slot + every SEO keyword/data point), so the chosen one lifts straight into the page. The per-option adversarial verify is what caught + fixed a <legend>-a11y bug and a no-JS location desync before the user ever scrolled. Pass the project block: args.siteTools = the JSON `python "$HOME/.claude/site-tools/sitetools.py" args section-options` prints (the run refuses without it). Optional: a Wildcard option in the brand colours but free of the house layout (args.wildcard, seeded by impeccable concept-seed) and a callback-position limit the Measure stage enforces (args.callbackMaxPx). Run it per section once the design-variants skill has picked a direction; the BEFORE launch steps in this file\'s header come first (the user picks the structures; Codex runs beside it).',
   phases: [
     { title: 'Context', detail: 'stage-0 reader: inject the project\'s design system + its critical rule + PRODUCT.md / DESIGN.md / impeccable craft floor as CONTENT (#206)' },
     { title: 'Design', detail: 'one Opus designer per option -> writes a scoped fragment file' },
@@ -30,8 +30,8 @@ export const meta = {
 // adversarial verify (which caught + patched A's <legend>-not-first-child a11y bug and C's no-JS location
 // desync + duplicate visible control BEFORE the user saw them) -> a comparison page -> user picks a letter.
 //
-// Invoke (the design-variants skill's section-options step; the Workflow sandbox has no filesystem, so the main
-// thread reads the project block first):
+// Invoke (per section, once design-variants has picked a direction; the Workflow sandbox has no filesystem, so the
+// main thread reads the project block first):
 //   python "$HOME/.claude/site-tools/sitetools.py" args section-options   ->  JSON {site, tool, home}
 //   Workflow({ name: "section-options", args: { siteTools: <that JSON>, section, outDir, preserve, options, ... } })
 //
@@ -91,7 +91,7 @@ export const meta = {
 //                       //   verify stage guards (and the locked-content check measures).
 //   options:   [        // REQUIRED. 2-4 distinct design briefs (the user picks among these).
 //     { key:'a', name:'Guided Callback', brief:'3 visual micro-steps in ONE form + progress meter + per-field checks + live "we'll call you" preview ...' },
-//     { key:'b', name:'Reassurance Dossier', brief:'editorial split + sticky "what happens next" rail ...' },
+//     { key:'b', name:'Reassurance Brief', brief:'editorial split + sticky "what happens next" rail ...' },
 //     ...
 //   ]
 //   cssLinks:  string[] // optional. Stylesheet hrefs the Measure stage loads when there's no `reference` to mirror
@@ -107,8 +107,8 @@ export const meta = {
 //                       //   user's task instead of a tech-led gimmick. Injected ahead of the briefs.
 //   inArticle: boolean  // optional (default TRUE when the project has an in_article block, else false — #161).
 //                       //   In-article mode: the section will be inlined inside the project's article host (for
-//                       //   example .article-body.privacy-content), whose (0,1,1) host rules repaint bare module selectors
-//                       //   (navy-on-navy bug, a 2026-07-02 port). Adds a deterministic per-fragment Harden stage
+//                       //   example .article-body.prose-content), whose (0,1,1) host rules repaint bare module selectors
+//                       //   (dark-on-dark bug, a 2026-07-02 port). Adds a deterministic per-fragment Harden stage
 //                       //   (harden-fragment-css.py ancestor-prefixes every selector with the project's prefix ->
 //                       //   (0,2,0) + prepends li::before/h2-border neutralizers), and Measure renders each option in the
 //                       //   real host chain. Pass inArticle:false for non-article sections. inArticle:true in a project
@@ -116,9 +116,9 @@ export const meta = {
 //   craftFloor: string  // optional. Path to impeccable's craft floor (default: the project's design_context.craft_floor,
 //                       //   else "~/.claude/skills/impeccable/reference/craft-floor.md"; the reader resolves ~).
 //   model:     string   // optional (default 'opus'). Model pin applied to EVERY agent in the run.
-//                       //   Sensitive regulated content another model refuses MUST stay 'opus'
-//                       //   (measured live 2026-07-01/02: Fable refused one site's content). Agents
-//                       //   never inherit the session model here; the pin is always explicit.
+//                       //   Drug or controlled-substance content, which another model refuses, MUST
+//                       //   stay 'opus' (measured live 2026-07-01/02). Agents never inherit the
+//                       //   session model here; the pin is always explicit.
 //   wildcard:  object   // optional (#415). One extra option, key "w", labelled "Wildcard", built in parallel with
 //                       //   the regular ones. It keeps true facts, the regulated-claims and legal guardrails (regulatedClause,
 //                       //   canon precedence, the rules in `notes`), a working call link and callback link, phone
@@ -157,7 +157,7 @@ export const meta = {
 //                       //   callback by its words and lists every match by its words; callbackMaxPx is checked against
 //                       //   that one.
 //   portWrap:  string   // optional (added 2026-10-18, #415(e)). One of the project's port_wraps (for
-//                       //   example 'dossier'): the port removes the section's side card and its column goes to the section.
+//                       //   example 'fullspan'): the port removes the section's side card and its column goes to the section.
 //                       //   Measure and the designers' renderer render at that width, and each compare frame applies
 //                       //   the wrap (the host gets the class, the side card goes, the shared rule is inlined when the
 //                       //   page lacks it). Unset = as before. Any other value refuses the run.
@@ -175,7 +175,7 @@ export const meta = {
 //   status,caution,pageCaution,defectsFixed,verdict}], ... }. The user's page text carries no reviewer counts
 //   (compare-choices' user ruling): an option's `caution` in the result keeps them, its `pageCaution` (what the page
 //   shows) names the kinds only.
-// BEFORE launch (design-variants, "section-options"): one agent ranks 5-7 structures for the section, the user picks
+// BEFORE launch (in the main thread, once design-variants has picked a direction): one agent ranks 5-7 structures for the section, the user picks
 // three in plain prose and the briefs are written from those picks; for a wildcard, the main thread runs impeccable's
 // concept-seed and passes one challenger block as args.wildcard.seed; Codex's whole-page take runs beside the workflow.
 // User-pick is a HUMAN step: serve compare.json with compare-choices.py, the user picks, then lift that option's
@@ -263,7 +263,7 @@ const IA_NOTE = IA && typeof IA.note === 'string' ? IA.note : ''
 // The callback and call links, by the names the project gives them (cta.callback_name / call_name).
 const CB_NAME = (typeof CTA.callback_name === 'string' && CTA.callback_name.trim()) || 'callback'
 const CALL_NAME = (typeof CTA.call_name === 'string' && CTA.call_name.trim()) || 'call'
-// Explicit model pin on every agent — never session-inherited (refusal safety for sensitive content;
+// Explicit model pin on every agent — never session-inherited (drug-content refusal safety;
 // read-only agentTypes resolve an omitted model to the AGENT-TYPE default, not the session).
 const MODEL = a.model || 'opus'
 // #415: the optional wildcard. It needs the concept-seed challenger the main thread ran before launch; without
@@ -275,7 +275,7 @@ const WILDCARD_SEED = WILDCARD_ARG ? String(WILDCARD_ARG.seed || '').trim() : ''
 const WILDCARD_ON = !!(WILDCARD_ARG && WILDCARD_SEED && WC)
 const WILDCARD_SKIPPED = !WILDCARD_ARG ? null
   : !WC ? 'the project has no wildcard block (tools["section-options"].wildcard {house, palette} in site-tools.json), so there is no house layout to leave and no brand palette to keep'
-  : !WILDCARD_SEED ? 'args.wildcard has no seed: run impeccable concept-seed from the main thread and pass one CHALLENGER block as wildcard.seed (the design-variants skill\'s section-options step)'
+  : !WILDCARD_SEED ? 'args.wildcard has no seed: run impeccable concept-seed from the main thread and pass one CHALLENGER block as wildcard.seed (the BEFORE launch steps in the section-options workflow\'s header)'
   : null
 const WILDCARD_KEY = 'w'
 // 2026-10-18: the Measure stage and its callback limit.
@@ -297,7 +297,7 @@ const HAS_FORM = typeof a.hasForm === 'boolean'
 // Run review F9 (the user, 2026-10-18: "do what you recommend for the Cheaper helper steps"), a TRIAL, off by default.
 // The one-command relay agents (harden, measure, compare) start with the full CLAUDE.md stack, ~86-126K cache-write
 // tokens each, about a fifth of a run's cache writes. With cheapRelays they run as agentType 'Explore' (no
-// CLAUDE.md) with the explicit MODEL pin, so sensitive content never meets a refusal-prone model. Explore is a
+// CLAUDE.md) with the explicit MODEL pin, so drug content never meets a refusal-prone model. Explore is a
 // read-only type and may decline a command that writes a file, so a relay that comes back null, throws, or reports
 // its command failed is re-run ONCE with the default agent type: a refusal costs one retry, never a missing stage.
 const CHEAP_RELAYS = a.cheapRelays === true
@@ -1255,7 +1255,7 @@ for (const b of ok) {
     const skipped = ((b.verify && b.verify.defects) || []).filter((d) => d && d.category === 'theme')
     if (skipped.length) b.integrationNotes = [b.integrationNotes, `WILDCARD HOUSE-LAYOUT FINDINGS NOT APPLIED (on purpose; any about colour should have been category palette): ${skipped.map((d) => `line ${d.line} "${d.quote}": ${d.issue}`).join('; ')}.`].join(' ').trim()
   }
-  // #94 (ported 2026-10-15): the compare page is read by the OWNER, so `.caution` carries only the plain-English
+  // #94 (ported 2026-10-15): the compare page is read by the USER, so `.caution` carries only the plain-English
   // ownerCaution; the engineer detail travels in integrationNotes (returned below).
   b.caution = b.ownerCaution
 }

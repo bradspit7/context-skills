@@ -28,7 +28,7 @@ Each mutant re-introduces one way the tool could lie, and only the cases named f
   - a --replace that matches nothing is not refused
   - the paragraph run is not broken by a non-<p> sibling
   - (2026-10-18, #415(e)) the callback is the highest match again, so a Verify link with the same href
-    above it is read as Request a Callback; --dossier-wrap adds the class but not the rule a page without
+    above it is read as Request a Callback; --fullspan-wrap adds the class but not the rule a page without
     redesign.css lacks (the measured page stayed 648 px wide at 1280); a missing rule is measured anyway
 
 The real tool is never written: section-options-portsim.py and what it imports (section-options-measure.py,
@@ -66,7 +66,7 @@ COPY = (TARGET, "section-options-measure.py", "sitebrowser.py", "harden-fragment
 FIXTURE = os.path.join(HERE, "fixtures", "sb-label")
 INCIDENT = os.path.join(FIXTURE, "opt-c.html")
 # The fixture project's values: one real site's markup shape (a realistic port wrap and reveal states), no project's facts.
-PORT_WRAPS = {"dossier": {"host": "wrap", "add": "dossier-wrap", "main": "col", "sheet": "redesign.css"}}
+PORT_WRAPS = {"fullspan": {"host": "wrap", "add": "fullspan-wrap", "main": "col", "sheet": "redesign.css"}}
 REVEAL = [[".reveal", "revealed"], [".u-reveal", "is-in"]]
 CTA = {"callback_selector": 'a[href$="#request-appointment"]'}
 
@@ -172,8 +172,8 @@ def run_cases(tool_path):
 
     # 4b. argument parsing (Codex review of dc8a97df, finding 3)
     check("args: --add-class splits SEL=CLASS at the last '=', so an attribute selector survives",
-          T._pairs(['[data-layout="narrow"]=dossier-wrap'], '--add-class', last=True) == [('[data-layout="narrow"]', 'dossier-wrap')],
-          T._pairs(['[data-layout="narrow"]=dossier-wrap'], '--add-class', last=True))
+          T._pairs(['[data-layout="narrow"]=fullspan-wrap'], '--add-class', last=True) == [('[data-layout="narrow"]', 'fullspan-wrap')],
+          T._pairs(['[data-layout="narrow"]=fullspan-wrap'], '--add-class', last=True))
     check("args: --target LABEL=SELECTOR still splits at the first '=' (the selector may hold one)",
           T._pairs(['wide=[data-layout="wide"]'], '--target') == [('wide', '[data-layout="wide"]')],
           T._pairs(['wide=[data-layout="wide"]'], '--target'))
@@ -220,9 +220,9 @@ def run_cases(tool_path):
     # 6. the port simulation, real browser, synthetic page
     docroot = tempfile.mkdtemp(prefix="portsim-root-")
     try:
-        # #415(e): the reference loads no redesign.css, so the dossier-wrap rule must come from the docroot's copy.
+        # #415(e): the reference loads no redesign.css, so the fullspan-wrap rule must come from the docroot's copy.
         with open(os.path.join(docroot, "redesign.css"), "w", encoding="utf-8") as fh:
-            fh.write(".unrelated{color:red}@media (min-width:1px){.dossier-wrap .col{grid-column:2 / -1}}")
+            fh.write(".unrelated{color:red}@media (min-width:1px){.fullspan-wrap .col{grid-column:2 / -1}}")
         ref = ('<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
                '<meta name="viewport" content="width=device-width, initial-scale=1.0"><title>ref</title>'
                '<style>.u-reveal{opacity:0;transform:translateY(14px)}.u-reveal.is-in{opacity:1;transform:none}'
@@ -237,8 +237,8 @@ def run_cases(tool_path):
                     '<a href="/contact.html#request-appointment">Verify</a> '
                     '<span class="u-reveal"><a href="/contact.html#request-appointment">Request a Callback</a></span> '
                     '<a href="tel:5555550100">Call</a></section>')
-        rc, res = T.simulate([("t", fragment)], ref, [".col > *"], fixture_site(docroot), [".card"], [(".wrap", "dossier-wrap")],
-                             targets=[("card", ".card"), ("wrapped", ".wrap.dossier-wrap"), ("old-h2", "#old")],
+        rc, res = T.simulate([("t", fragment)], ref, [".col > *"], fixture_site(docroot), [".card"], [(".wrap", "fullspan-wrap")],
+                             targets=[("card", ".card"), ("wrapped", ".wrap.fullspan-wrap"), ("old-h2", "#old")],
                              widths=(390,))
         opt = (res.get("options") or [{}])[0]
         m = (opt.get("widths") or [{}])[0]
@@ -246,7 +246,7 @@ def run_cases(tool_path):
         check("port: the synthetic port measures (rc 0, one row per width)", rc == 0 and opt.get("ok") is True and bool(m),
               (rc, res.get("error")))
         t = m.get("targets", {})
-        check("port: --remove deletes the card and --add-class adds dossier-wrap; the replaced H2 is gone",
+        check("port: --remove deletes the card and --add-class adds fullspan-wrap; the replaced H2 is gone",
               (t.get("card") or {}).get("matches") == 0 and (t.get("wrapped") or {}).get("matches") == 1
               and (t.get("old-h2") or {}).get("matches") == 0
               and (r0.get("targets", {}).get("card") or {}).get("matches") == 1,
@@ -267,7 +267,7 @@ def run_cases(tool_path):
         check("port: a duplicate id the fragment brings in is named as new",
               m.get("newDuplicateIds") == ["later"] and r0.get("duplicateIds") == [], (m.get("newDuplicateIds"), r0.get("duplicateIds")))
         rc_ns, res_ns = T.simulate([("t", fragment)], ref, [".col > *"], M.Site(docroot, css_links=["/styles.css"], port_wraps=PORT_WRAPS, cta=CTA),
-                                   [".card"], [(".wrap", "dossier-wrap")], widths=(390,))
+                                   [".card"], [(".wrap", "fullspan-wrap")], widths=(390,))
         m_ns = (((res_ns.get("options") or [{}])[0]).get("widths") or [{}])[0]
         check("port: the project's reveal states are what the harness settles (with none configured, the .u-reveal callback stays hidden)",
               rc_ns == 0 and (m_ns.get("callback") or {}).get("visible") == 1 and (m.get("callback") or {}).get("visible") == 2,
@@ -280,7 +280,7 @@ def run_cases(tool_path):
               cb.get("text") == "Request a Callback" and cb.get("rule") == "callback-words"
               and [x.get("text") for x in cb.get("links") or []] == ["Verify", "Request a Callback"], cb)
         check("port: a port-wrap class the reference's sheets do not style gets its shared rule from the docroot's redesign.css (280 px, not the 200 px column; #415(e))",
-              278 <= (m.get("sectionWidthPx") or 0) <= 282 and (res.get("port") or {}).get("portWrap") == {"dossier": "inlined"},
+              278 <= (m.get("sectionWidthPx") or 0) <= 282 and (res.get("port") or {}).get("portWrap") == {"fullspan": "inlined"},
               (m.get("sectionWidthPx"), (res.get("port") or {}).get("portWrap")))
         rc, res = T.simulate([("t", fragment)], ref, [".col > *", ".nothing-here"], fixture_site(docroot), [".card"], [], widths=(390,))
         check("refuses: a --replace that matches nothing is exit 2 naming it, never a measurement of the unported page",
@@ -290,18 +290,18 @@ def run_cases(tool_path):
               rc == 2 and "opt-zz" in res.get("error", ""), (rc, res.get("error")))
         bare = tempfile.mkdtemp(prefix="portsim-norule-")
         try:
-            rc, res = T.simulate([("t", fragment)], ref, [".col > *"], fixture_site(bare), [".card"], [(".wrap", "dossier-wrap")],
+            rc, res = T.simulate([("t", fragment)], ref, [".col > *"], fixture_site(bare), [".card"], [(".wrap", "fullspan-wrap")],
                                  widths=(390,))
             check("refuses: a port-wrap class with no shared rule to inline is exit 2, never the narrow column called the port",
                   rc == 2 and "redesign.css" in res.get("error", "") and not res.get("options"), (rc, res.get("error")))
             # Codex's review of 8e262310: a reference that LINKS a redesign.css without the rule was called sheet-linked.
             with open(os.path.join(bare, "redesign.css"), "w", encoding="utf-8") as fh:
-                fh.write(".dossier-wrapper .col{grid-column:2 / -1}")
+                fh.write(".fullspan-wrapper .col{grid-column:2 / -1}")
             ref_linked = ref.replace("<title>ref</title>", '<title>ref</title><link rel="stylesheet" href="/redesign.css">')
-            rc, res = T.simulate([("t", fragment)], ref_linked, [".col > *"], fixture_site(bare), [".card"], [(".wrap", "dossier-wrap")],
+            rc, res = T.simulate([("t", fragment)], ref_linked, [".col > *"], fixture_site(bare), [".card"], [(".wrap", "fullspan-wrap")],
                                  widths=(390,))
             check("refuses: a reference that links a redesign.css without the shared rule is exit 2 too, never 'sheet-linked'",
-                  rc == 2 and "no rule naming .dossier-wrap" in res.get("error", "") and not res.get("options"), (rc, res.get("error")))
+                  rc == 2 and "no rule naming .fullspan-wrap" in res.get("error", "") and not res.get("options"), (rc, res.get("error")))
         finally:
             shutil.rmtree(bare, ignore_errors=True)
     finally:
@@ -360,7 +360,7 @@ MUTANTS = [
      b"  out.callback = callbackOf(inReg(cbSel));\n",
      b"  out.callback = highest(inReg(cbSel));\n",
      ["port: Request a Callback is told from the Verify link"]),
-    ("--dossier-wrap adds the class but not the rule the page lacks (648 px at 1280 on the measured page, not 980)",
+    ("--fullspan-wrap adds the class but not the rule the page lacks (648 px at 1280 on the measured page, not 980)",
      b"    if (portCss) { const ps",
      b"    if (false) { const ps",
      ["port: a port-wrap class the reference's sheets do not style"]),

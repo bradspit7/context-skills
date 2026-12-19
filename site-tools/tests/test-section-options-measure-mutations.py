@@ -19,7 +19,7 @@ mutant below re-introduces one way that measurement could lie, and only the matc
   - the reference's preload links are taken as stylesheets
   - (2026-10-18, #415(e)) the callback is the highest match again, so a service page's Verify button
     (first, same href) is read as Request a Callback; each step of the word rule dropped on its own
-  - (#415(e)) the port host or its inlined .dossier-wrap rule dropped, the rule read too wide or through a comment, a
+  - (#415(e)) the port host or its inlined .fullspan-wrap rule dropped, the rule read too wide or through a comment, a
     sheet without the rule measured anyway, and the comparison-page edit (harden-fragment-css.py --port-wrap runs
     apply_port_wrap) reaching comments and scripts or not idempotent
   - (Codex's review of 8e262310) a data-class or an unquoted class taken for the real class attribute; a commented-out,
@@ -63,7 +63,7 @@ CBW = "callback by its words: "
 CB_VERIFY_FIRST, CB_OTHER_ABOVE, CB_NOT_VERIFY = CBW + "a Verify button first", CBW + "another same-href", CBW + "with no callback words"
 CB_ONLY, CB_ALL_VERIFY, CB_ARIA = CBW + "one matching link", CBW + "when every link", CBW + "an icon-only"
 PW_RULES, PW_WIDE, PW_LINKED = "port wrap: the rules naming", "port wrap: at 1280 the section", "port wrap: a page that loads redesign.css itself"
-PW_NORULE = "port wrap: a sheet with no .dossier-wrap rule"
+PW_NORULE = "port wrap: a sheet with no .fullspan-wrap rule"
 PAGE_CLASS, PAGE_AGAIN, PAGE_LINKED = ("port wrap on the comparison page: the class goes on", "port wrap on the comparison page: a second run",
                                        "port wrap on the comparison page: a page that loads redesign.css")
 # Codex's review of 8e262310: the real class attribute, a sheet that is really loaded, and an icon link's label.
@@ -114,7 +114,7 @@ MUTANTS = [
      b"const shownText = (el.innerText || el.textContent || '').replace",
      [CB_HIDDEN]),
     # #415(e): the port width.
-    ("the port host leaves out dossier-wrap (the middle column again)",
+    ("the port host leaves out fullspan-wrap (the middle column again)",
      b'["div.%s.%s" % (spec["host"], spec["add"]), "div." + spec["main"]]',
      b'["div.%s" % spec["host"], "div." + spec["main"]]',
      [PW_WIDE, PW_LINKED]),
@@ -125,7 +125,7 @@ MUTANTS = [
     ("every rule of the sheet is taken, not only the ones naming the class",
      b"        elif tok.search(prelude):\n",
      b"        else:\n",
-     # a sheet with only .dossier-wrapper now "has" a rule, so the missing-rule refusal never fires
+     # a sheet with only .fullspan-wrapper now "has" a rule, so the missing-rule refusal never fires
      [PW_RULES, PAGE_CLASS, PW_NORULE, PW_LINKED_NORULE]),
     ("a brace inside a comment ends a prelude",
      b"            if css.startswith(\"/*\", j):\n                k = css.find(\"*/\", j + 2)\n                j = n if k < 0 else k + 2\n                continue\n",

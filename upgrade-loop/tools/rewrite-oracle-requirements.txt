@@ -1,0 +1,6 @@
+# The virtual environment behind guard-replay --rewrite-check's Bash oracle (rewrite_oracle.py):
+# shfmt-py carries the official shfmt binary (mvdan/sh v3.14.1 for 4.2.0), whose --to-json
+# prints the parser's syntax tree. Test-only: never installed into the system Python.
+# Versions as installed on a laptop 2026-10-29 (Python 3.14); create it with the command
+# rewrite_oracle.setup_hint() prints.
+shfmt-py==4.2.0

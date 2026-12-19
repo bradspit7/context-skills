@@ -116,7 +116,8 @@ HOLD_RE = re.compile(r"<!--\s*rotation-hold:\s*until\s+(\S+)", re.I)
 HR_RE = re.compile(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
 TRAILING_POINTER_RE = re.compile(
     r"^(?:[*_> \t]*)(?:[-*+][ \t]+)?(?:[*_ \t]*)(?:"
-    r"older\s+(?:pickup\s+points?|sessions?|entries|history|logs?|notes?|updates?|items?|blocks?|rulings?)\b"
+    r"(?:older|earlier|previous)\s+"
+    r"(?:pickup\s+points?|sessions?|entries|history|logs?|notes?|updates?|items?|blocks?|rulings?)\b"
     r"|\d+\s+block\(s\)\s+rotated\b"
     r"|archived\s+(?:pickup\s+points?|sessions?|entries|history|older)\b"
     r"|prior\s+(?:pickup\s+points?|sessions?|entries|history)\b"
@@ -235,14 +236,50 @@ def is_footer_tail(lines, start, end, inside):
     return saw_para
 
 
-def trim_trailing_footer(lines, a, b, floor, inside):
+def siblings_close_with_divider(lines, heads, k, inside):
+    """True when every earlier section at heads[k]'s level under the same parent heading (at
+    least one) ends in a divider right before the next heading: the file closes each section
+    with '---', so the last section's own closing '---' ends that section too."""
+    level = heads[k][1]
+    sibs = []
+    for j in range(k - 1, -1, -1):
+        if heads[j][1] < level:
+            break
+        if heads[j][1] == level:
+            sibs.append(j)
+    if not sibs:
+        return False
+    for j in sibs:
+        start = heads[j][0]
+        end = next(i for i, lv, _x in heads[j + 1:] if lv <= level)
+        last = end - 1
+        while last > start and rd.blank(lines[last]):
+            last -= 1
+        if not is_divider(lines, last, start, inside):
+            return False
+    return True
+
+
+def trim_trailing_footer(lines, a, b, floor, inside, closed=False):
     """For the LAST section in the file (lines a..b, last sub-heading at `floor`), keep trailing
     file-level footer/pointer lines (or an explicit <!-- footer --> boundary) in the source.
-    An ordinary internal divider followed by non-footer prose stays inside the section.
-    Returns (c, b) for the section."""
+    `closed` (siblings_close_with_divider) means the file's own structure closes each section
+    with '---': the last divider closes this one, and whatever follows it stays, whatever its
+    wording. The closed rule reads only the lowest divider: when nothing follows it, the search
+    goes on upward and every divider above is judged by the wording check alone. Otherwise an
+    ordinary internal divider followed by non-footer prose stays inside the section. Returns
+    (c, b) for the section."""
     hr = None
+    lowest = True
     for j in range(b, floor, -1):
         if is_divider(lines, j, floor, inside):
+            if closed and lowest:
+                lowest = False
+                if any(not rd.blank(lines[m]) for m in range(j + 1, b + 1)):
+                    if any(not rd.blank(lines[m]) for m in range(a + 1, j)):
+                        hr = j
+                    break
+                continue
             if any(not rd.blank(lines[m]) for m in range(j + 1, b + 1)):
                 if (any(not rd.blank(lines[m]) for m in range(a + 1, j))
                         and is_footer_tail(lines, j + 1, b, inside)):
@@ -315,7 +352,8 @@ def section_span(lines, heads, k, regions=()):
     if not has_next:
         inside = {i for s, e in regions for i in range(s, e + 1)}
         floor = max([a] + [i for i, _lv, _x in heads[k + 1:]])
-        c, b = trim_trailing_footer(lines, a, b, floor, inside)
+        closed = siblings_close_with_divider(lines, heads, k, inside)
+        c, b = trim_trailing_footer(lines, a, b, floor, inside, closed)
         return a, c, b
     c = b
     while c > a and rd.blank(lines[c]):

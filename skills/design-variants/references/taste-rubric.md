@@ -26,7 +26,7 @@ for the brief — the axis where the current design is weakest is usually varian
   interactive; otherwise restraint IS the taste (motion that doesn't direct attention is
   decoration).
 
-## 2. The quality bar (every variant, before it earns a table slot)
+## 2. The quality bar (every variant, before it earns a slot on the comparison page)
 
 - **Thesis legibility:** the variant's one-line thesis is visible in the artifact within
   3 seconds, without the label. If you need the badge to tell variants apart, they are

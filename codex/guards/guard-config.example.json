@@ -1,0 +1,12 @@
+{
+  "servers": {
+    "meta_ads": ["ads-site", "shop-site"],
+    "netlify": ["ads-site", "shop-site", "website-project"],
+    "gsc": ["ads-site", "website-project", "client-site"]
+  },
+  "meta_ads": {
+    "server_id": "<the Meta Ads server's key in scripts/mcp-read-allowlist.json>",
+    "read_count": 61,
+    "read_digest": "<sha256 of that server's reviewed read_tools, sorted and joined with newlines>"
+  }
+}

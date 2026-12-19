@@ -1,0 +1,34 @@
+# sync-skills publish denylist -- EXAMPLE. Copy it to sync-skills-denylist.txt in the
+# mirror's sibling scripts/ dir (<central-repo>/claude-infra/scripts/ by default), replace
+# every placeholder below with your own identifiers, and keep that real file PRIVATE: it is
+# itself a list of the names you do not want published.
+#
+# Format: one case-insensitive Python regex per line; blank lines and lines starting with #
+# are ignored. ANY hit in content bound for the PUBLIC repo BLOCKS the apply (there is no
+# --force bypass), and a hit already present in a public copy keeps the report off
+# ALL IN SYNC. List personal and project identifiers only: product names (Claude, Codex,
+# Opus ...) do not belong here.
+
+# project codenames -- distinctive tokens only. A common word used as a project name
+# (a project named after a common word, e.g. "notes" or "tools") would match everywhere as a bare word: catch it through its
+# private path form in the next section instead.
+your-project
+YourProject
+\bACMECORP\b
+
+# the private projects root in every path form it is written in (this catches every
+# project path leak, including the common-word project names)
+C:[\\/]+Your[ _-]?Projects
+/c/Your[ _-]?Projects
+C--Your-Projects
+
+# personal identity, accounts and machines
+YourName
+your\.name@example\.com
+your-github-handle
+YOUR-DESKTOP-HOSTNAME
+YOUR-LAPTOP-HOSTNAME
+[\\/]Users[\\/]yourname\b
+
+# collaborator names
+CollaboratorName

@@ -21,6 +21,14 @@ REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "skills" / "analyze-context" / "scripts" / "currency-check.sh"
 HOST = socket.gethostname()
 
+# One private parent folder per run, holding every scratch repo this run makes. currency-check.sh
+# runs followups.py, which lists the folder ABOVE the project (its default parent) looking for other
+# projects' FOLLOW-UPS.md. A repo made straight in the system temp folder makes that listing walk
+# every entry there: measured once at about 195,000 entries, every gate call passed the 120 s timeout
+# below. Here the parent holds only this run's repos, and cleanup removes this run's folder alone
+# (the old glob over the temp folder could delete a concurrent run's repos).
+SCRATCH = Path(tempfile.mkdtemp(prefix="doc-set-"))
+
 passed = failed = 0
 
 
@@ -36,7 +44,7 @@ def check(cond, name, extra=""):
 
 def make_repo(docs):
     """docs: {relpath: text}. Seeds a scratch git repo committing each doc."""
-    d = Path(tempfile.mkdtemp(prefix="doc-set-"))
+    d = Path(tempfile.mkdtemp(prefix="repo-", dir=str(SCRATCH)))
     env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
 
@@ -81,5 +89,4 @@ try:
     print("\n%d passed, %d failed" % (passed, failed))
     sys.exit(1 if failed else 0)
 finally:
-    for p in Path(tempfile.gettempdir()).glob("doc-set-*"):
-        shutil.rmtree(p, ignore_errors=True)
+    shutil.rmtree(SCRATCH, ignore_errors=True)

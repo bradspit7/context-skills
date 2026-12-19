@@ -6,7 +6,7 @@
     python bucket-sync.py --claim --project <name> --bucket <bucket dir> [--dry-run]
 
 Bundled byte-identically in device-sync/scripts/ and device-handoff/scripts/ (like probe-sync.sh).
-Spec: docs/superpowers/specs/2026-10-14-bucket-sync-design.md in the central upgrades repo.
+A design spec for this tool lives in the central tooling repo; this docstring states it in full.
 
 The direction fixes source and destination: arrival copies bucket -> live, departure live -> bucket.
 Arrival writes only the live dir, departure only the bucket. Only the top-level regular *.md files of
@@ -78,7 +78,7 @@ that note named, it not overwritten and nothing further written. Every destinati
 <backup-root>/<bucket name>/<UTC stamp>/ and byte-compared before it is overwritten; new bytes go to a temp
 file in the destination dir, then os.replace. TEST-ONLY: when the environment variable
 BUCKET_SYNC_TEST_MIDRUN_WRITE names a note, its destination is written with fixed bytes just before that
-re-check, as a download landing mid-run would (tests/test-bucket-sync.py R3); never set it otherwise.
+re-check, as a download landing mid-run would (the mid-run-write test case); never set it otherwise.
 
 Exit codes: 0 synced or nothing to do; 3 STOP (nothing written); 2 refusal or usage (an ownership
 refusal and an unreadable last-synced record included); 1 an unexpected error, a destination changed
@@ -255,7 +255,7 @@ def check_owner(bucket, project, direction):
             raise Refusal("the bucket belongs to another project: %s records '%s', this run is for '%s'"
                           % (path, rec, project),
                           ["FOREIGN: the probe found this bucket by name, and names compare case- and punctuation-blind.",
-                           "  If this project's folder was renamed, the owner edits %s by hand. Otherwise give this "
+                           "  If this project's folder was renamed, the user edits %s by hand. Otherwise give this "
                            "project its own bucket, under a name no other project's normalizes to, and name it with "
                            "a 'sync-bucket: <folder name>' line in the recipe note." % OWNER])
         return "OWNER %s records project: %s (this project)" % (OWNER, rec), False
@@ -695,7 +695,7 @@ def describe(st):
 
 
 def midrun_hook(path):
-    """TEST-ONLY (tests/test-bucket-sync.py R3): when BUCKET_SYNC_TEST_MIDRUN_WRITE names this destination's note,
+    """TEST-ONLY (the mid-run-write test case): when BUCKET_SYNC_TEST_MIDRUN_WRITE names this destination's note,
     write MIDRUN_BYTES to it here, between the plan and its write, as a download landing mid-run would."""
     name = os.environ.get(MIDRUN_ENV)
     if name and os.path.normcase(os.path.basename(path)) == os.path.normcase(name):
@@ -843,7 +843,7 @@ def report_stop(plan, a):
         print("  ARRIVAL FIRST: %s" % arrival_line(a))
     if conflicts:
         print("  %d CONFLICT(s): both sides changed these notes (%s); an arrival stops on them too. Report the named "
-              "files to the owner: make the two copies equal by hand, then sync again."
+              "files to the user: make the two copies equal by hand, then sync again."
               % (len(conflicts), "since this machine's last sync" if plan.record is not None
                  else "within %d s of each other" % WINDOW))
     print("RESULT: bucket-sync %s STOP -- nothing written: %d dest-newer or dest-changed, %d conflict"

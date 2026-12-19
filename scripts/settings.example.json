@@ -1,0 +1,281 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/context-nudge.py\"",
+            "shell": "bash"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/hooks/fts-recall.py\"",
+            "shell": "bash"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/skills/reflect-upgrades/hooks/upgrade-reflection-nudge.py\"",
+            "shell": "bash"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/compare-picks-hook.py\"",
+            "shell": "bash"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/codex-triggers-hook.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Skill|AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/skill-redirect-guard.py\"",
+            "shell": "bash"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|mcp__terminal__run_in_terminal",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/bash-guard.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/edit-guard.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__.+__(search_analytics|enhanced_search_analytics|index_inspect)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/gsc-regexfilter-guard.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task|mcp__ccd_session__start_session",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/agent-worktree-base-guard.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Workflow|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/cross-project-dispatch-guard.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__[A-Za-z0-9_-]*codex[A-Za-z0-9_-]*__codex(-reply)?$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/codex-mcp-guard.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__(ad-platform-server)__",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/mcp-read-allowlist-guard.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/codex-triggers-hook.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "TaskStop",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/taskstop-leftovers.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/yaml-frontmatter-lint.py\"",
+            "shell": "bash"
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__(claude-in-chrome__(navigate|browser_batch|tabs_create_mcp|select_browser|switch_browser)|Claude_Browser__(navigate|browser_batch|preview_start))$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/google-account-hint.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^(Artifact|mcp__.+__(batch|update))$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/review-before-ready-hint.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/codex-triggers-hook.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "TaskStop",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/taskstop-leftovers.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/open-write-crash-hint.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/hooks/fts-refresh.py\"",
+            "shell": "bash",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "InstructionsLoaded": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/instructions-loaded-log.py\"",
+            "shell": "bash",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/failure-hint.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$HOME/.claude/open-write-crash-hint.py\"",
+            "shell": "bash",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "python \"$HOME/.claude/statusline.py\""
+  }
+}

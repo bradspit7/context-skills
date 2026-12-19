@@ -1,0 +1,14 @@
+# Docket goal IDs: the rules
+
+`update-context`'s *Docket goal IDs* section, at the end of Step 4, sends a wrap here when it adds, closes, splits or re-marks a row in a docket that uses `G#` IDs, or gives a docket IDs for the first time. Any other wrap never needs this file. This text was moved word for word out of `SKILL.md`, so "Step N", "above" and "below" also point into that file.
+
+---
+
+- **Format:** `G#<n>` — a positive integer, allocated monotonically per project, **never reused, never renumbered**. `G#` is collision-free against GitHub `#N` PR/issue refs and `[N]` step refs.
+- **One independently shippable behavior per ID:** each `G#` names exactly ONE independently shippable behavior, so it can carry its own implementation/outcome state. A filing that bundles multiple distinct kernels is **SPLIT at ingest** into separate cross-referenced IDs (a 3-kernel inbox row becomes `G#a`/`G#b`/`G#c`, each noting the others) — and ledger/response references name a single ID or a comma list (`G#a, G#b`), **never a range** (`G#<n>-G#<m>`), since a range cannot carry per-kernel state. **Prospective only:** existing multi-kernel or range rows stand; the rule binds new allocations and inbox ingests.
+- **Allocation (never a bare-number scan):** the authoritative counter is a `<!-- next-goal-id: N -->` marker in the docket. Allocate `G#N`, then bump the marker to `N+1`. First adoption with no marker: seed `N = max(G#\d+ tokens across live + resolved + archive) + 1` (or `1`), then write the marker — the seed scan matches the **namespaced** `G#\d+` only, never bare `#\d+`, so it cannot grab a PR/issue number.
+- **Row grammar:** a goal row begins with `G#<n>` (after any bullet, or in a dedicated table cell), then a status marker, then the text. E.g. `- **G#<n>** 🟡 Split the combat module — owner: me · ~2h`.
+- **Status markers:** `✅` done · `🟢` ready · `🟡` in progress · `🔴` high · `⏸` deferred · `⛔` dropped · `📅` scheduled. Completion flips the marker; the **ID never changes**. Rotation retires the ID (never reused); a `⛔` keeps its ID + a one-line reason.
+- **Tiers (scale by backlog; propose graduation, never force):** T1 inline numbered docket (default, every project) -> T2 workstream-grouped (~15+ open items or genuinely separate streams) -> T3 dedicated `roadmap.md` + dated resolved-ledger + rotation (when the docket outgrows the HANDOFF; uses the Step-5 structural-rotation machinery).
+- **Preserve existing shape:** layer `G#` IDs + markers onto whatever docket shape a project already has (a table stays a table — add a `G#` column; multi-dev per-dev files keep their structure under one per-project counter). Never rewrite a working docket into a different format.
+- **Grandfather legacy systems:** a docket already using a *consistent* bare-`#N` system with no `G#` markers (cross-references keyed off it) is a sanctioned legacy dialect — **do not renumber it**. `G#` adoption is for dockets that lack a stable-ID system.

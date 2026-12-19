@@ -6,12 +6,12 @@
 # Usage: bash currency-check.sh [--arrival] [primary-doc ...]
 #   primary-doc defaults to: HANDOFF.md context/HANDOFF.md CONTEXT.md continuation/context.md
 #   (first that exists is treated as "the doc" for drift comparison)
-#   --arrival (first argument only): device-sync's arrival mode. A clean gate prints the short
-#   ARRIVAL BRIEFING class instead of the slim SAME-DAY one; see emit_resume_class.
+#   --arrival selects the arrival format when the handoff qualifies for a short briefing.
 
 set -u
 
 ARRIVAL=""
+SAMEDAY_SINCE=""
 if [ "${1:-}" = "--arrival" ]; then ARRIVAL=1; shift; fi
 if [ $# -gt 0 ]; then DOCS=("$@"); else DOCS=(HANDOFF.md context/HANDOFF.md CONTEXT.md continuation/context.md); fi
 
@@ -316,6 +316,43 @@ emit_arrival_build() {
   esac
 }
 
+# ---------- arrival-path unrun test tier open item ----------
+# device-sync Step 3 starts a project's quick verify loop after the briefing when the pulled
+# handoff carries the open item `quick tier not run on this wrap's commit` or
+# `verify loop not run on <sha>`. Prose that merely talks about one (in a past/shipped/history
+# section, quoted in meta-prose, or marked run / recorded / cleared) must not start a tier.
+# $2 = 1 while FINDING lines stand: the line is still printed, held until they are resolved.
+# $3 = the doc's name to print (a per-dev HANDOFF-<name>.md); empty says "the handoff".
+emit_arrival_unrun_tier() {   # $1 = the pickup doc
+  local doc="$1" held="${2:-}" name="${3:-}" label="START AFTER BRIEFING" top py="" c out rc=0 ut tail_line
+  [ -n "$held" ] && label="START AFTER BRIEFING (once the FINDINGs are resolved)"
+  [ -f "$doc" ] || return 0
+  LC_ALL=C grep -qiE 'quick|verify' "$doc" 2>/dev/null || return 0
+  ut="$(dirname "${BASH_SOURCE[0]}")/unrun_tier.py"
+  if [ ! -f "$ut" ]; then
+    echo "   $label: cannot tell whether $doc holds an unrun-tier open item (unrun_tier.py is missing beside currency-check.sh)"
+    return 0
+  fi
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$(pwd)
+  for c in python python3 py; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 7) else 1)' >/dev/null 2>&1; then
+      py="$c"; break
+    fi
+  done
+  if [ -z "$py" ]; then
+    echo "   $label: cannot tell whether $doc holds an unrun-tier open item (no Python 3 on PATH)"
+    return 0
+  fi
+  out=$("$py" "$ut" "$doc" "$top/CLAUDE.md" "$label" "$name" 2>&1) || rc=$?
+  out=${out//$'\r'/}
+  if [ "$rc" -ne 0 ]; then
+    tail_line=$(printf '%s\n' "$out" | tail -1)
+    echo "   $label: cannot tell whether $doc holds an unrun-tier open item (unrun_tier.py exited $rc, a crash, not a verdict${tail_line:+: $tail_line})"
+    return 0
+  fi
+  [ -n "$out" ] && printf '%s\n' "$out"
+}
+
 # ---------- arrival-path read bound for the PRIMARY doc, MEASURED ----------
 # The arrival briefing reads the handoff whole at or under ~40KB. Above that it reads only the
 # current-state portion: a handoff keeps current state at the top and rotated history below, so
@@ -359,21 +396,16 @@ emit_doc_bound() {   # $1 = the pickup doc
 # by a comment is exactly the drift this script would then be unable to detect in itself.
 #
 # Args: 1 doc · 2 age-in-hours ("" = unknown) · 3 reasons already accumulated
-#       4 provenance phrase for the clean line · 5 basis caveat for the clean line
+#       4 provenance phrase for the clean line · 5 basis caveat · 6 clock (git or mtime)
 emit_resume_class() {
   RC_DOC="$1"; RC_AGE_H="$2"; RC_REASONS="$3"; RC_PROV="$4"; RC_BASIS="$5"
+  local clock="$6" full_after_hours=8
   echo
   if [ -n "$ARRIVAL" ]; then
     echo "== RESUME CLASS (routing signal: full briefing vs the short arrival briefing) =="
   else
     echo "== RESUME CLASS (routing signal: full briefing vs the slim analyze-handoff path) =="
   fi
-  # Mechanizes the analyze-context <-> analyze-handoff routing that invocation-time judgment
-  # measurably never performs (2026-07-04 audit: 0 slim-path uses in 204 sessions; 20+
-  # same-day resumes each paid the full briefing). The slim path requires ALL of: zero
-  # FINDING lines, doc written <24h ago, single-doc pattern, and a machine stamp MATCHING
-  # this host — an absent stamp cannot confirm the machine, so it forces the full briefing
-  # (fail-safe). The git path adds a commits-behind gate; see its call site.
   # G#35 (2026-07-05): the stamp may sit MID-LINE in a combined header
   # (`**Updated:** ... · **Machine:** X · **Branch:** ...`) — extract the segment wherever
   # it appears instead of anchoring on line start. The old ^-anchored grep reported
@@ -384,62 +416,39 @@ emit_resume_class() {
   # in 34 of 34 of its history commits, which the old character class could not enter. Both the
   # grep and the sed learn an optional backtick. Deliberately NOT widened past the LABEL:
   # binding a machine token by POSITION in free prose would extract a MENTIONED machine
-  # ("**Updated:** ... (<host-A> -- arrival sync from <host-B>)") and route SLIM on
-  # the wrong host -- the one failure this gate's conservatism has never produced.
+  # ("**Updated:** ... (<host-A> -- arrival sync from <host-B>)") and report the wrong host
+  # as the writer.
   RC_STAMP=$(grep -m1 -oE '\*\*(Machine|Last write from):\*\* *`?[A-Za-z0-9_.-]+' "$RC_DOC" 2>/dev/null | sed -E 's/^\*\*(Machine|Last write from):\*\* *`?//')
   RC_HOST=$(hostname 2>/dev/null)
   RC_MULTIDEV=""
   for pd in HANDOFF-*.md; do [ -e "$pd" ] && RC_MULTIDEV=1 && break; done
   [ "${FINDINGS_N:-0}" -gt 0 ] && RC_REASONS="$RC_REASONS; ${FINDINGS_N} FINDING line(s) in the report (resolve source-of-truth first)"
-  # ARRIVAL MODE (--arrival; device-sync passes it through analyze-context). Every machine switch
-  # produces two of the reasons below: the doc is a day or more old, and its stamp names the other
-  # machine (or there is none). On arrival they say nothing new, yet they forced the full briefing
-  # (depth reads, helper agents, a claim-check pass) onto every switch, long after the pull and
-  # bootstrap had finished. So under --arrival those two are FACTS on the ARRIVAL line, never
-  # reasons. Everything else
-  # still forces FULL: FINDINGs, the multi-dev pattern, and the reasons the caller passed in (the
-  # git path's never-committed doc). Commits after the wrap are listed on the ARRIVAL path instead
-  # (see the git-path call site).
-  #
-  # Ruling: an UNDATEABLE doc still forces FULL under --arrival. Its age stops mattering on
-  # arrival, but "cannot date" is not an age. On the git path it means the doc was never
-  # committed, so the pull cannot have carried it and it is not the departing machine's record;
-  # on the no-git path there is no dating evidence at all. The arrival briefing trusts the doc as
-  # what the other machine left, and neither case supports that, so the guarantee below (no
-  # downgraded class without a known age) holds in both modes.
-  #
-  # An UNDATEABLE doc can never yield SLIM. If the caller already explained why (the git
-  # path says "never committed", which is more useful than a generic message) the reason
-  # list is non-empty and FULL is already forced, so adding a second one would only be
-  # noise; if it did not, this fallback is what closes the gate. Either way SLIM is
-  # unreachable without a known age — checked in that order so the guarantee is structural
-  # rather than dependent on every caller remembering to supply a reason.
+  # Both short formats use the same clock. An UNDATEABLE doc can never yield a short class.
+  # If the caller already explained why (the git path says "never committed", which is more
+  # useful than a generic message) the reason list is non-empty and FULL is already forced,
+  # so adding a second one would only be noise; if it did not, this fallback is what closes
+  # the gate. Either way a short class is unreachable without a known age -- checked in that
+  # order so the guarantee is structural rather than dependent on every caller remembering
+  # to supply a reason.
   if [ -z "$RC_AGE_H" ]; then
     [ -z "$RC_REASONS" ] && RC_REASONS="$RC_REASONS; cannot date $RC_DOC"
-  elif [ -z "$ARRIVAL" ]; then
-    [ "$RC_AGE_H" -ge 24 ] && RC_REASONS="$RC_REASONS; $RC_DOC last written ${RC_AGE_H}h ago (>=24h)"
+  elif [ "$RC_AGE_H" -ge "$full_after_hours" ]; then
+    RC_REASONS="$RC_REASONS; $RC_DOC last written ${RC_AGE_H}h ago (>=${full_after_hours}h)"
   fi
   [ -n "$RC_MULTIDEV" ] && RC_REASONS="$RC_REASONS; multi-dev pattern (per-dev files + feed need the full read)"
-  if [ -n "$ARRIVAL" ]; then
-    :   # arrival: the stamp is reported on the ARRIVAL line below, never a reason
-  elif [ -z "$RC_STAMP" ]; then
-    RC_REASONS="$RC_REASONS; no machine stamp in $RC_DOC (cannot confirm same machine)"
-  elif [ -n "$RC_HOST" ] && [ "$(printf '%s' "$RC_STAMP" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$RC_HOST" | tr '[:upper:]' '[:lower:]')" ]; then
-    # G#55 -- a comparison reports STATE, not CAUSE. This branch fires on a genuine machine
-    # switch AND on an abbreviated/aliased stamp for THIS host (one project stamps `PC` while
-    # the hostname is `<longer-name>_PC`), so it must not assert a switch it cannot distinguish.
-    RC_REASONS="$RC_REASONS; machine stamp '$RC_STAMP' != host '$RC_HOST' -- the writing machine is UNCONFIRMED (a real switch, or an abbreviated/aliased stamp); if you did switch machines, run device-sync instead: it pulls, syncs memory and then gives the short arrival briefing"
+  if [ -z "$RC_STAMP" ]; then
+    RC_WHERE="no machine stamp in $RC_DOC, so the writing machine is not recorded"
+    [ "$clock" = mtime ] && RC_REASONS="$RC_REASONS; no machine stamp in $RC_DOC (cannot confirm same machine)"
+  elif [ "$(printf '%s' "$RC_STAMP" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$RC_HOST" | tr '[:upper:]' '[:lower:]')" ]; then
+    RC_WHERE="written on this machine ('$RC_STAMP')"
+  else
+    RC_WHERE="written on '$RC_STAMP' (this machine: '$RC_HOST')"
+    # A stamp may be an alias. Without git, we cannot confirm the other machine's work arrived.
+    [ "$clock" = mtime ] && RC_REASONS="$RC_REASONS; machine stamp '$RC_STAMP' != host '$RC_HOST' -- the writing machine is UNCONFIRMED"
   fi
   if [ -z "$RC_REASONS" ] && [ -n "$ARRIVAL" ]; then
-    if [ -z "$RC_STAMP" ]; then
-      RC_WHERE="no machine stamp in $RC_DOC, so the writing machine is not recorded"
-    elif [ "$(printf '%s' "$RC_STAMP" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$RC_HOST" | tr '[:upper:]' '[:lower:]')" ]; then
-      RC_WHERE="written on this machine ('$RC_STAMP')"
-    else
-      RC_WHERE="written on '$RC_STAMP' (this machine: '$RC_HOST')"
-    fi
     echo "ARRIVAL BRIEFING — gate clean (0 FINDINGs); ${RC_PROV}; ${RC_WHERE}; single-doc pattern.${RC_BASIS}"
-    echo "=> UNLESS the user asked for a full briefing: take the ARRIVAL PATH (the short briefing device-sync ends with):"
+    echo "=> UNLESS the user asked for a full briefing: take the ARRIVAL PATH:"
     echo "   read $RC_DOC whole if it is at or under ~40KB; above that read ONLY its current-state portion"
     echo "   (up to its first History/Archive/Closed heading) and REPORT the unread remainder as a number."
     emit_doc_bound "$RC_DOC"
@@ -467,16 +476,49 @@ emit_resume_class() {
     echo "   only what they do not answer."
     echo "   Then offer the full briefing on request (\"brief me\")."
     emit_arrival_build
+    emit_arrival_unrun_tier "$RC_DOC"
     emit_open_facts
   elif [ -z "$RC_REASONS" ]; then
-    echo "SAME-DAY RESUME CANDIDATE — gate clean (0 FINDINGs); ${RC_PROV}; machine stamp matches; single-doc pattern.${RC_BASIS}"
+    echo "SAME-DAY RESUME CANDIDATE — gate clean (0 FINDINGs); ${RC_PROV}; ${RC_WHERE}; single-doc pattern.${RC_BASIS}"
     echo "=> UNLESS the user asked for a full briefing: take the SLIM PATH (analyze-handoff contract):"
     echo "   read $RC_DOC fully, deliver the 3-line summary (last completed / next intended / blocker)"
+    if [ -n "${SAMEDAY_SINCE:-}" ]; then
+      RC_SD_N=$(git rev-list --count "$SAMEDAY_SINCE"..HEAD 2>/dev/null)
+      echo "   ${RC_SD_N} commit(s) landed after $RC_DOC was last written; carry their subjects and any owed-work lines below into the slim briefing's blocker and docket lines (newest first, first 10 shown):"
+      git log -n 10 --format='     %h %s' "$SAMEDAY_SINCE"..HEAD 2>/dev/null
+      [ "${RC_SD_N:-0}" -gt 10 ] && echo "     ... and $((RC_SD_N - 10)) more (git log --oneline ${SAMEDAY_SINCE:0:7}..HEAD)"
+      RC_OWED=$(git log -n 10 --format='%x1f%h%n%b' "$SAMEDAY_SINCE"..HEAD 2>/dev/null | tr -d '\r' | awk '
+        /^\037/ { sha = substr($0, 2); next }
+        {
+          low = tolower($0)
+          if (low ~ /(^|[^a-z])(next session|not re-run|not run|owed|todo|follow-up)([^a-z]|$)/) {
+            line = $0
+            sub(/^[[:space:]]+/, "", line)
+            if (line != "") print "     owed (" sha "): " line
+          }
+        }')
+      if [ -n "$RC_OWED" ]; then
+        echo "   owed-work line(s) from post-handoff commit bodies (carry into blocker and docket):"
+        printf '%s\n' "$RC_OWED"
+      fi
+    fi
     emit_docket_contract "$RC_DOC"
     emit_carry_line
     echo "   Then offer the full briefing on request. Skip the deep content reads (memory/specs/archive)."
   else
     echo "FULL BRIEFING — reason(s): ${RC_REASONS#; }"
+    # The eight-hour cutoff changes the briefing length, not the work due
+    # after it. A FINDING (an offline fetch included) holds the start until
+    # the sources are resolved, and the line says so: silence read as nothing
+    # owed. Under the multi-dev pattern each per-dev handoff can owe a tier.
+    if [ -n "$ARRIVAL" ]; then
+      local held=""
+      [ "${FINDINGS_N:-0}" -eq 0 ] || held=1
+      emit_arrival_unrun_tier "$RC_DOC" "$held"
+      for pd in HANDOFF-*.md; do
+        [ -f "$pd" ] && [ "$pd" != "$RC_DOC" ] && emit_arrival_unrun_tier "$pd" "$held" "$pd"
+      done
+    fi
   fi
 }
 
@@ -823,7 +865,7 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
     [ -n "${NG_EPOCH:-}" ] && NG_AGE_H=$(( ($(date +%s) - NG_EPOCH) / 3600 ))
     emit_resume_class "$NG_DOC" "$NG_AGE_H" "" \
       "$NG_DOC last modified ${NG_AGE_H:-?}h ago (mtime — no git)" \
-      " Basis: mtime + machine stamp only; no commits-behind check exists without git."
+      " Basis: mtime + machine stamp only; no commits-behind check exists without git." mtime
   fi
   emit_upgrade_status
   emit_rulings
@@ -1108,9 +1150,7 @@ WORKTREE_LINES_N=$(printf '%s\n' "$REPORT" | grep -cE '^(NOTE worktree-|WORKTREE
 count_sibling_lines "$REPORT"
 
 if [ -n "$DOC" ]; then
-  # Git-path inputs to the shared emitter. Age comes from the last COMMIT touching the doc
-  # (reachability, not mtime), and this path adds the one gate the no-git path cannot have:
-  # commits landed after the wrap.
+  # The commit time travels with the handoff. Later commits supply the short formats' lists.
   LAST_DOC_SHA=$(git log -1 --format=%H -- "$DOC" 2>/dev/null)
   DOC_EPOCH=$(git log -1 --format=%ct -- "$DOC" 2>/dev/null)
   BEHIND_N=$(git rev-list --count "${LAST_DOC_SHA:-HEAD}"..HEAD 2>/dev/null)
@@ -1118,19 +1158,18 @@ if [ -n "$DOC" ]; then
   AGE_H=""
   if [ -z "${DOC_EPOCH:-}" ]; then
     GIT_REASONS="$GIT_REASONS; $DOC has no commit history (never committed)"
+  elif [ -z "$(git ls-tree --name-only HEAD -- "$DOC")" ]; then
+    GIT_REASONS="$DOC is absent from HEAD (cannot date this copy)"
   else
     AGE_H=$(( ($(date +%s) - DOC_EPOCH) / 3600 ))
   fi
-  # Under --arrival, commits after the wrap are listed on the ARRIVAL path instead of forcing FULL.
-  # On arrival they are usually other sessions' inbox filings or device-sync's own merge, and the
-  # full briefing would read the same handoff; their subjects are the information it lacks.
   if [ -n "$ARRIVAL" ]; then
     [ "${BEHIND_N:-0}" -gt 0 ] && ARRIVAL_SINCE="$LAST_DOC_SHA"
   else
-    [ "${BEHIND_N:-0}" -gt 3 ] && GIT_REASONS="$GIT_REASONS; $DOC is ${BEHIND_N} commits behind HEAD (work landed after the last wrap)"
+    [ "${BEHIND_N:-0}" -gt 0 ] && SAMEDAY_SINCE="$LAST_DOC_SHA"
   fi
   emit_resume_class "$DOC" "$AGE_H" "$GIT_REASONS" \
-    "last $DOC commit ${AGE_H:-?}h ago; ${BEHIND_N:-0} commit(s) since" ""
+    "last $DOC commit ${AGE_H:-?}h ago; ${BEHIND_N:-0} commit(s) since" "" git
 fi
 
 echo

@@ -54,6 +54,6 @@ docket, and with or without a numbered-ID docket convention.
 ## Modify freely
 
 Adapt the trigger phrases, the 3–5 direction cap, the speculation cap, the guard families
-(hobby/game, PHI/privacy, YMYL/deploy-on-push, security), and the honesty labels to your projects.
+(hobby/game, sensitive-data/privacy, YMYL/deploy-on-push, security), and the honesty labels to your projects.
 The anti-manufacture gates in `/ultracode-scan` and the grounding requirement in `/opportunity-scan`
 are the load-bearing parts — keep those.

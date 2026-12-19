@@ -1,6 +1,6 @@
 ---
 name: deep-audit
-description: Use when auditing a whole project for bugs or quality issues while running on a scarce, expensive model (e.g. Fable 5) and you need to conserve usage — a directed "deep-audit this project" request, especially with several audits to fit in one premium window, where naively fanning premium agents across every file would blow the budget.
+description: Use when auditing a whole project for bugs or quality issues while running on a scarce, expensive premium model and you need to conserve usage — a directed "deep-audit this project" request, especially with several audits to fit in one premium window, where naively fanning premium agents across every file would blow the budget.
 ---
 
 # Deep Audit

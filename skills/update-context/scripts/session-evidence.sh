@@ -1132,7 +1132,7 @@ fi
 # The doc that RECORDS the work (a per-task execution record) and the doc/section that ROUTES the next
 # session (the plan's TOP status header) are different surfaces; a wrap that appends the record but
 # leaves the header stale sends the next session to redo finished work -- record correct, router
-# contradicts it, sometimes INSIDE THE SAME FILE (measured twice, Claude upgrades G#211: a header
+# contradicts it, sometimes INSIDE THE SAME FILE (measured twice in one project, G#211: a header
 # "Tasks 1-7 implemented" above a Task-8 execution record; a NO-GO/OPEN header above a Task-10 COMPLETE
 # record). CONSERVATIVE FRONTIER CHECK, by design: fire ONLY when the topmost "Tasks 1-K
 # implemented/done" claim counts FEWER tasks than the highest task that already carries an "execution

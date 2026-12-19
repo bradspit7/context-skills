@@ -54,8 +54,8 @@ Each candidate resolves to exactly one — a list that just accumulates has fail
 
 Every candidate must be expressible **without violating this project's codified rules.** Apply whichever it declares:
 - **Hobby/game:** no process ceremony or infra/licensing; proven mechanics over invented features; human playtest is the gate.
-- **PHI / privacy:** no external egress, read-only beyond sanctioned writes, no new write paths, gate verdicts before push; green tests are necessary-not-sufficient for any filing/registration change — an adversarial mis-write pass is the real net.
-- **YMYL / deploy-on-push:** never push/deploy without explicit per-session say-so; visual changes shown before shipping; clinical/legal scope is binding.
+- **Sensitive personal data / privacy:** no external egress, read-only beyond sanctioned writes, no new write paths, gate verdicts before push; green tests are necessary-not-sufficient for any filing/registration change — an adversarial mis-write pass is the real net.
+- **YMYL / deploy-on-push:** never push/deploy without explicit per-session say-so; visual changes shown before shipping; regulated/legal scope is binding.
 - **Security / authorized-scope:** only the active in-scope target; neutral framing; presence-only; request-volume caps.
 
 If a candidate can't survive these guards, it's a GENUINE GATE or it's dropped.
@@ -70,6 +70,6 @@ Produce a **short ranked findings list** (not prose):
 
 **Report before you write.** If there are DO-NOW picks, show the **exact docket line(s) you propose adding** and ask the user to confirm before writing anything — e.g. *"Record these to `<docket>`? — reply go / edit / skip."* Do not modify any file until they confirm. (Zero picks → report the verdict and write nothing.)
 
-On confirmation, **record the DO-NOW picks in the docket Step 1 identified as this project's live next-session entry point** — not a literal filename. Use the project's OWN docket convention: read existing entries first and mirror their format; if it uses namespaced/numbered IDs (e.g. a numbered scheme like `#123` with a `<!-- next-id: N -->` counter), allocate the next ID and bump the counter, never hand-number; if it has no ID convention, add a plain dated line and leave ID assignment to the next `update-context` wrap. **Egress guard:** in a privacy/PHI project, never write to a git-tracked docket if a gitignored local one (e.g. `HANDOFF.local.md`) exists — use the local file. If the project has NO context-layer file, report the picks inline and tell the user no docket exists rather than creating one.
+On confirmation, **record the DO-NOW picks in the docket Step 1 identified as this project's live next-session entry point** — not a literal filename. Use the project's OWN docket convention: read existing entries first and mirror their format; if it uses namespaced/numbered IDs (e.g. a numbered scheme like `#123` with a `<!-- next-id: N -->` counter), allocate the next ID and bump the counter, never hand-number; if it has no ID convention, add a plain dated line and leave ID assignment to the next `update-context` wrap. **Egress guard:** in a privacy or sensitive-data project, never write to a git-tracked docket if a gitignored local one (e.g. `HANDOFF.local.md`) exists — use the local file. If the project has NO context-layer file, report the picks inline and tell the user no docket exists rather than creating one.
 
 Do **not** create a standalone audit document and do **not** spawn a parallel review queue — a finding that produces a new deferred queue has failed this scan's purpose. End your turn after reporting (and after recording only if the user confirmed). Do not begin dispatching until the user says go.

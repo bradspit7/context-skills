@@ -1,0 +1,7 @@
+# Parking a build helper's worktree
+
+`update-context` Step 5 sends a wrap here when this session started a build helper that is still running, or that returned without landing. Any other wrap never needs this file. This text was moved word for word out of `SKILL.md`, so "Step N", "above" and "below" also point into that file.
+
+---
+
+For the evidence script's `NOTE worktree-work` line naming the worktree THIS session's helper uses (a helper that already returned is parked the same way, never landed, because a wrap is closing mode): **(1) confirm the stop**: its task notification reads stopped or killed (completed, for one that returned); **(2) classify the worktree's ignored files** with `git -C "<worktree>" ls-files --others --ignored --exclude-standard`, because the parked patch leaves them out: copy a valuable one out, or name it in the handoff; **(3) only then park it**: `python $HOME/.claude/skills/reflect-upgrades/scripts/park-worktree.py "<worktree>" --item "<its queue title>"`. It commits the patch, its base sha and the entry's `- **Partial:** <patch> at <base>` bullet, then removes the worktree, and the next session's build starts from the partial. If the stop cannot be confirmed, or an ignored file is unresolved, run it with `--snapshot` instead: that commits the same and keeps the worktree, and the report names what is unresolved. Report the outcome as the tool gives it: parked (exit 0); refused (exit 1), verbatim, with the worktree named; or committed but not removed (exit 3), with its reason.

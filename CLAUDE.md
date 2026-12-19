@@ -1,48 +1,40 @@
 # context-skills
 
-Public repo (github.com/bradspit7/context-skills) publishing twelve Claude Code skills: the session-lifecycle set (`analyze-context`, `update-context`, `analyze-handoff`, `reflect-upgrades`), the cross-device pair (`device-sync`, `device-handoff`), the process suite (`brainstorm`, `write-plan`, `execute-plan`, `orchestrate` — drop-in replacements for the superpowers plugin's core development-loop skills), the standalone visual-iteration skill `design-variants`, and the rationed-audit skill `deep-audit`. The `skills/<name>/SKILL.md` files are both the spec and the product; `skills/<name>/scripts/*.sh` are the deterministic helpers the lifecycle skills shell out to (`currency-check.sh`, `session-evidence.sh`, and the device pair's shared `probe-sync.sh`); `analyze-handoff`, `reflect-upgrades`, the process suite, and `design-variants` carry no `scripts/` (`reflect-upgrades` bundles a `hooks/` nudge; `design-variants` bundles a `references/` taste rubric; `deep-audit` bundles its `scripts/scout-then-verify.workflow.js` rationing runnable). Two non-skill bundles also ship: `recall-layer/` (local memory recall — hooks + index builders + `/memory-search` `/recall` `/semantic-search`) and `project-scans/` (the `/opportunity-scan` + `/ultracode-scan` commands, generalized forks of the maintainer's private originals), each with its own README. Install/usage docs: `README.md`.
+This public repo publishes one complete Claude Code working setup, generalized: 14 skills (`analyze-context`, `analyze-handoff`, `update-context`, `reflect-upgrades`, `device-sync`, `device-handoff`, `signoff`, `brainstorm`, `write-plan`, `execute-plan`, `orchestrate`, `design-variants`, `deep-audit`, `codex-sweep`), the global rulebook (`global/`), path rules (`rules/`), helper agent types (`agents/`), hooks, guards and tools (`scripts/`), slash commands (`commands/`, `project-scans/`, `recall-layer/`), the Codex side (`codex/`), Antigravity's rules (`antigravity/`), workflow recipes (`workflows/`), the catalog's structure (`catalog/`), website-work tools (`site-tools/`), the upgrade-loop tools (`upgrade-loop/`), desktop mods (`mods/`) and the installer (`install.sh`). `README.md` explains how the parts fit; each folder has its own README.
 
-## Sync discipline — read before editing anything
+## Where the content comes from — read before editing
 
-This repo is the **third copy** in a one-way chain. Skill edits originate in the live install and flow down:
+Almost everything here is a generalized copy of the maintainer's private setup, which flows one way:
 
-1. Live (canonical): `~/.claude/skills/<name>/`
-2. Private mirror: `claude-infra/skills/<name>/` in the maintainer's private upgrades repo
-3. Here: `skills/<name>/`
+1. Live install: `~/.claude/` (skills, scripts, commands, agents, rules, the global CLAUDE.md), `~/.codex/`, `~/.agents/skills/`, `~/.gemini/`.
+2. A private mirror of that install, in the maintainer's private tooling repo.
+3. Here, generalized: no personal or project names, and examples rewritten.
 
-- Never edit skill content here first — change the live copy, then propagate through the mirror to here, keeping all three byte-identical.
-- This repo can also drift AHEAD via GitHub web edits: `git pull` before any work session here. If a pull lands skill-content changes, ahead-drift resolves UPWARD — back-port them to the live copy and mirror before any other skill edit; never overwrite this repo from live.
-- `README.md` and `CLAUDE.md` are repo-native (authored here, not mirrored).
-
-**Exception — deliberately generalized skills.** Some skills whose live copies carry maintainer-specific references (an example script path, personal tool/skill names, embedded project terms, an authorship note) ship here with those references stripped, so their public copies are *intentionally* NOT byte-identical to live/mirror (current cases: `design-variants`, `update-context`, `reflect-upgrades`, `deep-audit`). Each such divergence is recorded as adjudicated by the maintainer's sync tooling — do **NOT** resolve it by copying live → here, which would reintroduce the stripped references (a codename leak). To change a generalized skill's behavior, edit the live/mirror copy, then re-apply the generalization into this copy.
-
-Sync check (silence = in sync — **except** any deliberately-generalized skill above, which shows an expected diff; the maintainer's sync tooling, not this snippet, is the authority on which divergences are sanctioned):
-
-```bash
-for d in skills/*/; do s=$(basename "$d"); diff -rq "skills/$s" ~/.claude/skills/"$s"; done
-```
+- Change behaviour in the live copy first, then carry it here generalized. Never edit a mirrored file here first, unless it is repo-native.
+- Repo-native files are authored here: `README.md`, `CLAUDE.md`, `INSTALL.md`, `install.sh`, `validate.sh`, `tests/`, and every folder `README.md` written for this repo.
+- This repo can drift ahead through GitHub web edits. Pull before any work. If a pull lands content changes, port them back to the live copy and the mirror before any other edit; never overwrite this repo from live.
+- Generalized copies are deliberately not byte-identical to their sources. The maintainer's sync tool (`scripts/sync-skills.py`) records which differences are sanctioned. Never "fix" a difference by copying live over this repo: that brings back the names the generalization removed.
 
 ## Verify loop
 
 ```bash
-# Script syntax check
-for f in skills/*/scripts/*.sh; do bash -n "$f" && echo "OK $f"; done
-
-# Smoke test: scripts operate on cwd, so run the repo copy from inside any real git project
-cd <any-git-project> && bash <path-to-this-repo>/skills/analyze-context/scripts/currency-check.sh
+bash validate.sh          # the gate: exits non-zero on any failure, so it can back a pre-commit hook
 ```
 
-Scripts always exit 0 — pass/fail lives in the output lines (`FINDING` / `THRESHOLD` / `TRIAGE`), never in the exit code. Don't treat exit 0 as a green light.
+It checks skill frontmatter, that every skill is named in `README.md` and in this file, shell and Python syntax, CRLF, the duplicated device-pair scripts, the bundled selftests and the tests under `tests/`. The lifecycle diagnostic scripts (`currency-check.sh`, `session-evidence.sh`) are different: they exit 0 and report through `FINDING` / `THRESHOLD` lines, so never read their exit code as a pass.
 
 ## Public-content rules
 
-- Generic terminology only: no personal project codenames, developer/machine/studio names in any committed content, including commit messages. Scan diffs for these before committing, and periodically grep the existing tree too — the baseline is not guaranteed clean.
-- LF line endings everywhere; CRLF in the bash scripts breaks them when run in place.
+- No personal details: names, accounts, emails, machine names, or personal paths. Say "the user", never "the owner" and never a pronoun that implies one person.
+- No project names, and no content specific to one project. A mechanism that came from one project stays, under a generic name.
+- No `G#NNN` docket tokens and no pointers into private docs in any `.md` file. Scripts may keep `G#NNN` tokens as opaque provenance citations (README, "Provenance markers"), as long as each comment states its reason in full.
+- Scan every diff for these before committing, including commit messages, and grep the existing tree from time to time: the baseline is not guaranteed clean.
+- LF line endings everywhere. CRLF in a bash script breaks it when run in place.
 
 ## When editing SKILL.md content
 
-Every hardening rule listed under README "Spec lineage" (three-source triangle, untracked-file triage, append-only-with-corrections, no-unverified-negatives, auto-commit-never-push, ...) encodes a real post-mortem — never drop or weaken one while restructuring. Threshold values are field-tuned — treat them as deliberate; the numbers live in the SKILL.md files and README "Modify freely".
+Every hardening rule in a skill encodes a real failure: never drop or weaken one while restructuring. Threshold values are field-tuned, so treat them as deliberate.
 
 ## Lifecycle overrides
 
-No context layer here by design — `update-context` must not scaffold HANDOFF.md/memory/ in this public repo. Skill-development session state lives in the Claude-upgrades project.
+There is no context layer here by design. `update-context` must not scaffold HANDOFF.md or memory/ in this public repo; skill-development session state lives in the maintainer's private tooling repo.

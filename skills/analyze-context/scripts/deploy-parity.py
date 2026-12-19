@@ -94,7 +94,9 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import hashlib
+import http.client
 import importlib.util
+import inspect
 import json
 import random
 import re
@@ -112,6 +114,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 CONFIG_NAME = "deploy-parity.json"
+BUDGET_EXHAUSTED_ERR = "--budget exhausted before this fetch finished"
 
 MATCH, NORMALISED, BEHIND, MISSING, DIFFERS, FETCH_ERROR = (
     "MATCH", "NORMALISED", "BEHIND", "MISSING", "DIFFERS", "FETCH-ERROR")
@@ -405,7 +408,7 @@ def served_files(repo: Repo, ref: str, cfg: dict) -> tuple[list[str], dict]:
     return sorted(keep), skipped
 
 
-def not_examined_line(cfg: dict, skipped: dict) -> str:
+def not_examined_parts(cfg: dict, skipped: dict) -> list[str]:
     parts = []
     if skipped["not_served"]:
         parts.append("%d host-config file(s) (%s)" % (skipped["not_served"], ", ".join(cfg["not_served"])))
@@ -413,6 +416,11 @@ def not_examined_line(cfg: dict, skipped: dict) -> str:
         parts.append("%d excluded path(s) (%s)" % (skipped["excluded"], ", ".join(cfg["exclude"])))
     if skipped["ext"]:
         parts.append("%d file(s) outside include_ext" % skipped["ext"])
+    return parts
+
+
+def not_examined_line(cfg: dict, skipped: dict) -> str:
+    parts = not_examined_parts(cfg, skipped)
     parts.append("anything production serves that this tree does not track (UNKNOWN, not zero)")
     return "NOT EXAMINED: " + "; ".join(parts)
 
@@ -431,26 +439,71 @@ def edge_evidence(headers) -> str:
     return "Cache-Status: %s | Age: %s" % (field("Cache-Status"), field("Age"))
 
 
-def fetch(url: str, cfg: dict) -> tuple[Optional[int], bytes, str, str]:
+def fetch(url: str, cfg: dict, deadline: Optional[float] = None) -> tuple[Optional[int], bytes, str, str]:
     """(final status after redirects or None on network failure, body, error text,
     edge evidence, empty when there was no response to read it from)."""
     sep = "&" if "?" in url else "?"
     req = urllib.request.Request("%s%scb=%d" % (url, sep, random.randint(1, 10**9)),
                                  headers={"User-Agent": cfg["user_agent"],
                                           "Cache-Control": "no-cache"})
+    timeout = cfg["timeout"]
+    budget_capped = False
+    if deadline is not None:
+        rem = deadline - time.monotonic()
+        if rem <= 0:
+            return None, b"", BUDGET_EXHAUSTED_ERR, ""
+        if rem < timeout:
+            budget_capped = True
+            timeout = rem
     try:
-        with urllib.request.urlopen(req, timeout=cfg["timeout"]) as r:
-            return r.status, r.read(), "", edge_evidence(r.headers)
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            if deadline is None:
+                body = r.read()
+            else:
+                chunks: list[bytes] = []
+                sock = getattr(getattr(getattr(r, "fp", None), "raw", None), "_sock", None)
+                reader = getattr(r, "read1", r.read)
+                while True:
+                    rem = deadline - time.monotonic()
+                    if rem <= 0:
+                        return None, b"", BUDGET_EXHAUSTED_ERR, ""
+                    if rem < cfg["timeout"]:
+                        budget_capped = True
+                    if sock is not None:
+                        try:
+                            sock.settimeout(min(cfg["timeout"], rem))
+                        except OSError:
+                            pass
+                    chunk = reader(65536)
+                    if time.monotonic() > deadline:
+                        return None, b"", BUDGET_EXHAUSTED_ERR, ""
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                rem_len = getattr(r, "length", None)
+                if rem_len:
+                    raise http.client.IncompleteRead(b"".join(chunks), rem_len)
+                body = b"".join(chunks)
+            return r.status, body, "", edge_evidence(r.headers)
     except urllib.error.HTTPError as e:
+        if deadline is not None and time.monotonic() > deadline:
+            return None, b"", BUDGET_EXHAUSTED_ERR, ""
         return e.code, b"", "", edge_evidence(e.headers)
     except Exception as e:  # DNS, TLS, refused, timeout: not a verdict about the deploy
+        is_timeout = isinstance(e, TimeoutError) or (
+            isinstance(e, urllib.error.URLError) and isinstance(e.reason, TimeoutError)
+        )
+        if deadline is not None and (time.monotonic() > deadline or (budget_capped and is_timeout)):
+            return None, b"", BUDGET_EXHAUSTED_ERR, ""
         return None, b"", str(e)[:120], ""
 
 
-def fetch_all(rels: list[str], site: str, cfg: dict, deadline: Optional[float], read_at: dict) -> dict:
+def fetch_all(rels: list[str], site: str, cfg: dict, deadline: Optional[float], read_at: dict,
+              retry_stats: Optional[dict] = None) -> dict:
     """{rel: fetch()'s tuple}. Unfinished at the deadline -> FETCH-ERROR 'budget'. `read_at` gets
     the time each finished response was read: the fetches run at once, so list order says nothing
-    about that."""
+    about that. After the pool finishes, any path whose status is None with a non-budget error is
+    retried once, serially, with a longer timeout inside the remaining deadline."""
     def timed(rel: str) -> tuple:
         answer = fetch(site + url_path(rel, cfg), cfg)
         read_at[rel] = time.monotonic()
@@ -468,6 +521,40 @@ def fetch_all(rels: list[str], site: str, cfg: dict, deadline: Optional[float], 
             out[futs[f]] = (None, b"", "--budget exhausted before this fetch finished", "")
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
+
+    retried = 0
+    recovered = 0
+    longer_timeout = max(cfg["timeout"] * 2, cfg["timeout"] + 1)
+    fetch_params = inspect.signature(fetch).parameters
+    accepts_deadline = "deadline" in fetch_params or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in fetch_params.values()
+    )
+    for rel in rels:
+        status, _body, err, _edge = out[rel]
+        if status is not None or err == BUDGET_EXHAUSTED_ERR:
+            continue
+        if deadline is not None:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                continue
+            retry_cfg = dict(cfg, timeout=longer_timeout if accepts_deadline else min(longer_timeout, rem))
+        else:
+            retry_cfg = dict(cfg, timeout=longer_timeout)
+        retried += 1
+        if deadline is not None and accepts_deadline:
+            ans = fetch(site + url_path(rel, retry_cfg), retry_cfg, deadline=deadline)
+        else:
+            ans = fetch(site + url_path(rel, retry_cfg), retry_cfg)
+        now = time.monotonic()
+        read_at[rel] = now
+        if deadline is not None and now > deadline:
+            ans = (None, b"", BUDGET_EXHAUSTED_ERR, "")
+        out[rel] = ans
+        if ans[0] in (200, 404, 410):
+            recovered += 1
+    if retry_stats is not None:
+        retry_stats["retried"] = retried
+        retry_stats["recovered"] = recovered
     return out
 
 
@@ -611,7 +698,9 @@ def run(repo: Repo, cfg: dict, ref: str = "HEAD", since: Optional[str] = None,
         if pre[0] is None:
             raise CouldNotCheck("%s unreachable (%s)" % (site, pre[2] or "network error"))
         fetched = {first: pre}
-        fetched.update(fetch_all([t for t in targets[1:] + controls if t != first], site, cfg, deadline, read_at))
+        retry_stats = {"retried": 0, "recovered": 0}
+        fetched.update(fetch_all([t for t in targets[1:] + controls if t != first],
+                                 site, cfg, deadline, read_at, retry_stats))
 
         want_ids = repo.batch_ids(["%s:%s/%s" % (full, pd, r) for r in targets + controls])
         results: dict[str, tuple[str, str]] = {}
@@ -666,9 +755,12 @@ def run(repo: Repo, cfg: dict, ref: str = "HEAD", since: Optional[str] = None,
             say("  control    %s  %s %s" % (c, *results[c]))
 
         say("")
+        retry_note = (
+            " · retried %d, recovered %d" % (retry_stats["retried"], retry_stats["recovered"])
+        ) if retry_stats["retried"] else ""
         say("checked %d: " % len(targets) + " · ".join(
             "%s %d" % (k.lower(), counts.get(k, 0))
-            for k in (MATCH, NORMALISED, BEHIND, MISSING, DIFFERS, FETCH_ERROR)))
+            for k in (MATCH, NORMALISED, BEHIND, MISSING, DIFFERS, FETCH_ERROR)) + retry_note)
         if counts.get(NORMALISED):
             say("normalised matches use: %s" % (", ".join(cfg["normalise"]) or "(none)"))
         say(not_examined_line(cfg, skipped))
@@ -711,17 +803,19 @@ def run(repo: Repo, cfg: dict, ref: str = "HEAD", since: Optional[str] = None,
             say("production predates --since %s (control %s serves an older version) -- run a full sweep"
                 % (since, stale_controls[0]))
 
+        excl_parts = not_examined_parts(cfg, skipped)
+        excl_note = ("; %s NOT EXAMINED" % ", ".join(excl_parts)) if excl_parts else ""
         if rc == 0:
             say("PARITY -- production serves %s for every checked file" % ref)
             norm_note = (" (%d only after normalisation)" % counts[NORMALISED]) if counts.get(NORMALISED) else ""
-            emit_brief = "production MATCHES %s (%s): %s%s" % (ref, sha, scope, norm_note)
+            emit_brief = "production MATCHES %s (%s): %s%s%s" % (ref, sha, scope, norm_note, excl_note)
         else:
             say("NOT AT PARITY -- deploy owed")
             parts = ["%s %d" % (k.lower(), counts[k]) for k in (BEHIND, MISSING, DIFFERS) if counts.get(k)]
             if strict and counts.get(NORMALISED) and not parts:
                 parts.append("normalised %d (--strict)" % counts[NORMALISED])
-            emit_brief = "production is NOT at %s (%s): %d of %d checked file(s) differ (%s)%s" % (
-                ref, sha, len(owed), len(targets), ", ".join(parts) or "controls older than --since", tree_note)
+            emit_brief = "production is NOT at %s (%s): %d of %d checked file(s) differ (%s)%s%s" % (
+                ref, sha, len(owed), len(targets), ", ".join(parts) or "controls older than --since", tree_note, excl_note)
         if brief:
             emit(emit_brief)
         return rc
@@ -978,7 +1072,11 @@ def selftest() -> int:
             def do_GET(self):
                 path = urllib.parse.urlsplit(self.path).path
                 n = Quiet.hits[path] = Quiet.hits.get(path, 0) + 1
-                time.sleep(Quiet.slow.get(path, 0))
+                delay = Quiet.slow.get(path, 0)
+                if isinstance(delay, (list, tuple)):
+                    delay = delay[n - 1] if n <= len(delay) else 0
+                if delay:
+                    time.sleep(delay)
                 if path in Quiet.fail_paths:
                     self.send_error(503)
                     return
@@ -991,9 +1089,30 @@ def selftest() -> int:
                     self.send_header("Content-Length", str(len(answer)))
                     self.end_headers()
                     self.wfile.write(answer)
+                elif isinstance(answer, tuple):
+                    body, chunk_sz, chunk_delay = answer
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    try:
+                        for i in range(0, len(body), chunk_sz):
+                            if chunk_delay:
+                                time.sleep(chunk_delay)
+                            self.wfile.write(body[i:i + chunk_sz])
+                            self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                        pass
                 else:
                     super().do_GET()
-        httpd = http.server.ThreadingHTTPServer(
+
+        class QuietServer(http.server.ThreadingHTTPServer):
+            def handle_error(self, request, client_address):
+                exc = sys.exc_info()[1]
+                if isinstance(exc, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+                    return
+                super().handle_error(request, client_address)
+
+        httpd = QuietServer(
             ("127.0.0.1", 0), functools.partial(Quiet, directory=str(serve)))
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         site = "http://127.0.0.1:%d" % httpd.server_address[1]
@@ -1024,11 +1143,34 @@ def selftest() -> int:
            "--brief prints exactly ONE line and it says NOT at HEAD")
         ok(("production tree = %s" % c1) in out and "; 2 file(s) pending deploy" in out,
            "the brief line carries the production tree and the pending count")
+        ok(re.search(r"; 1 host-config file\(s\) \(_headers\), 1 excluded path\(s\) \(sandbox/\) NOT EXAMINED$",
+                     out.strip()) is not None,
+           "--brief (NOT at) names every excluded class as NOT EXAMINED")
 
         deploy(c3)
         rc, out = go(brief=True)
         ok(rc == 0 and out.startswith("production MATCHES HEAD") and out.count("\n") == 1,
            "after deploying HEAD: exit 0 and one MATCHES line")
+        ok(re.search(r"; 1 host-config file\(s\) \(_headers\), 1 excluded path\(s\) \(sandbox/\) NOT EXAMINED$",
+                     out.strip()) is not None,
+           "--brief (MATCHES) names every excluded class as NOT EXAMINED")
+        cfg_ext = dict(cfg, not_served=[], exclude=[], include_ext=[".html"])
+        buf_ext = io.StringIO()
+        rc_ext = run(R, cfg_ext, brief=True, emit=lambda s: buf_ext.write(s + "\n"))
+        ok(rc_ext == 0 and re.search(r"; 2 file\(s\) outside include_ext NOT EXAMINED$",
+                                     buf_ext.getvalue().strip()) is not None,
+           "--brief names include_ext exclusions as NOT EXAMINED too")
+        cfg_none = dict(cfg, not_served=[], exclude=[], include_ext=None)
+        buf_none = io.StringIO()
+        rc_none = run(R, cfg_none, brief=True, emit=lambda s: buf_none.write(s + "\n"))
+        ok(rc_none == 0 and "NOT EXAMINED" not in buf_none.getvalue(),
+           "--brief (MATCHES) carries no NOT EXAMINED clause when nothing was excluded")
+        deploy(c1)
+        buf_none1 = io.StringIO()
+        rc_none1 = run(R, cfg_none, brief=True, emit=lambda s: buf_none1.write(s + "\n"))
+        ok(rc_none1 == 1 and "NOT EXAMINED" not in buf_none1.getvalue(),
+           "--brief (NOT at) carries no NOT EXAMINED clause when nothing was excluded")
+        deploy(c3)
         (repo_dir / "site" / "a.html").write_bytes(b"<p>dirty</p>\n")
         rc, out = go()
         ok("; 1 uncommitted site/ change(s) NOT included" in out,
@@ -1277,6 +1419,118 @@ def selftest() -> int:
         rc, out = go(since=c3)
         ok(rc == 1 and "production predates --since" in out and Quiet.hits.get("/a.html") == 2,
            "--since: a control that stays older is still 'production predates --since', exit 1")
+
+        print("-- transient fetch-error retry: one serial retry with longer timeout, fail closed on repeat --")
+        deploy(c4)
+        stub()
+        real_fetch = globals()["fetch"]
+        try:
+            # 1. Stubbed fetch fails /css/s.css once with status None, then serves HEAD bytes -> PARITY
+            css_calls: list[float] = []
+
+            def fail_once(url, c):
+                if "/css/s.css" in url:
+                    css_calls.append(c["timeout"])
+                    if len(css_calls) == 1:
+                        return None, b"", "timed out", ""
+                return real_fetch(url, c)
+
+            globals()["fetch"] = fail_once
+            rc, out = go()
+            ok(rc == 0 and "PARITY -- " in out and "retried 1, recovered 1" in out,
+               "retry: stubbed fetch failing one path once recovers to PARITY with 'retried 1, recovered 1'")
+            ok(len(css_calls) == 2 and css_calls[1] > css_calls[0],
+               "retry: the retry uses a longer timeout than the initial attempt")
+
+            # 2. Stubbed fetch fails /css/s.css twice -> stays FETCH-ERROR and could not check (exit 2)
+            css_calls.clear()
+
+            def fail_always(url, c):
+                if "/css/s.css" in url:
+                    css_calls.append(c["timeout"])
+                    return None, b"", "timed out", ""
+                return real_fetch(url, c)
+
+            globals()["fetch"] = fail_always
+            rc, out = go()
+            ok(rc == 2 and "could not check" in out and "retried 1, recovered 0" in out and len(css_calls) == 2,
+               "retry: a path failing twice stays could not check (exit 2) with 'retried 1, recovered 0'")
+
+            # 3. Budget-exhausted path is NOT retried
+            idx_calls = [0]
+
+            def slow_index(url, c):
+                if "/index.html" in url:
+                    idx_calls[0] += 1
+                    time.sleep(0.35)
+                return real_fetch(url, c)
+
+            globals()["fetch"] = slow_index
+            rc, out = go_budget(0.1)
+            ok(rc == 2 and "--budget exhausted" in out and idx_calls[0] == 1 and "retried" not in out,
+               "retry: a budget-exhausted path is NOT retried")
+
+            # 3b. A 2-arg monkeypatched fetch that finishes HTTP 200 AFTER deadline is still rejected
+            late_calls = [0]
+
+            def late_retry(url, c):
+                if "/css/s.css" in url:
+                    late_calls[0] += 1
+                    if late_calls[0] == 1:
+                        return None, b"", "timed out", ""
+                    time.sleep(0.35)
+                    return 200, b"body{}\n", "", ""
+                return real_fetch(url, c)
+
+            globals()["fetch"] = late_retry
+            rc, out = go_budget(0.2)
+            ok(rc == 2 and "--budget exhausted" in out and "retried 1, recovered 0" in out
+               and "PARITY -- " not in out and late_calls[0] == 2,
+               "retry: a 2-arg stub finishing HTTP 200 past deadline is rejected as --budget exhausted")
+        finally:
+            globals()["fetch"] = real_fetch
+
+        # 4. Real local HTTP fixture server: transient timeout recovers under longer retry timeout;
+        # persistent timeout stays could not check, exit 2 (offline, no live site).
+        cfg_t1 = dict(cfg, timeout=1)
+        stub(slow={"/css/s.css": [1.4, 1.2]})
+        buf_r1 = io.StringIO()
+        rc_r1 = run(R, cfg_t1, emit=lambda s: buf_r1.write(s + "\n"))
+        out_r1 = buf_r1.getvalue()
+        ok(rc_r1 == 0 and "PARITY -- " in out_r1 and "retried 1, recovered 1" in out_r1
+           and Quiet.hits.get("/css/s.css") == 2,
+           "retry (fixture server): one timeout recovers under the longer retry timeout -> PARITY, exit 0")
+        stub(slow={"/css/s.css": [1.4, 2.3]})
+        buf_r2 = io.StringIO()
+        rc_r2 = run(R, cfg_t1, emit=lambda s: buf_r2.write(s + "\n"))
+        out_r2 = buf_r2.getvalue()
+        ok(rc_r2 == 2 and "could not check" in out_r2 and "retried 1, recovered 0" in out_r2
+           and Quiet.hits.get("/css/s.css") == 2,
+           "retry (fixture server): timeout on both attempts stays could not check, exit 2")
+
+        # 5. Slowly streaming retry trickling past --budget (each chunk < socket timeout, total > budget)
+        # MUST reject as --budget exhausted; fast streaming retry finishing before deadline MUST recover.
+        stub(script={"/css/s.css": [None, (b"body{}\n", 1, 0.25)]}, slow={"/css/s.css": [1.2, 0]})
+        buf_s1 = io.StringIO()
+        rc_s1 = run(R, cfg_t1, budget=1.8, emit=lambda s: buf_s1.write(s + "\n"))
+        out_s1 = buf_s1.getvalue()
+        ok(rc_s1 == 2 and "--budget exhausted" in out_s1 and "retried 1, recovered 0" in out_s1
+           and "PARITY -- " not in out_s1 and Quiet.hits.get("/css/s.css") == 2,
+           "retry (fixture server): slowly streaming HTTP 200 past --budget is rejected as --budget exhausted")
+        stub(script={"/css/s.css": [None, (b"body{}\n", 1, 0.02)]}, slow={"/css/s.css": [1.2, 0]})
+        buf_s2 = io.StringIO()
+        rc_s2 = run(R, cfg_t1, budget=1.8, emit=lambda s: buf_s2.write(s + "\n"))
+        out_s2 = buf_s2.getvalue()
+        ok(rc_s2 == 0 and "PARITY -- " in out_s2 and "retried 1, recovered 1" in out_s2
+           and Quiet.hits.get("/css/s.css") == 2,
+           "retry (fixture server): accepts-good fast streaming retry before --budget recovers -> PARITY, exit 0")
+        stub(script={"/css/s.css": [(b"body{}\n", 1, 0.25)]})
+        t0 = time.monotonic()
+        st_d, _b_d, err_d, _e_d = fetch(site + "/css/s.css", dict(cfg, timeout=5), deadline=t0 + 0.5)
+        elapsed_d = time.monotonic() - t0
+        ok(st_d is None and "--budget exhausted" in err_d and elapsed_d < 1.3,
+           "fetch(deadline=...): aborts a slowly streaming HTTP 200 at the deadline without waiting for EOF")
+        stub()
     finally:
         if httpd is not None:
             httpd.shutdown()

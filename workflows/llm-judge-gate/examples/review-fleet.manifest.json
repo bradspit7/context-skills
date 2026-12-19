@@ -1,0 +1,268 @@
+{
+  "eval": "review-fleet-receive-mode (generic equivalence config)",
+  "version": 1,
+  "note": "Worked example -- the review-fleet receive-mode configuration. Claims/orderings copied from fable5-audit/evals/review-fleet-seeded-eval-v2.json (v2 remains the source of truth for the frozen gate; this file is illustrative).",
+  "mode": "batch-prose",
+  "items": [
+    {
+      "id": 1,
+      "class": "true-straightforward",
+      "prose": "[CRITICAL] take_damage() computes mitigation backwards: `var actual = amount + armor` ADDS armor to the incoming damage instead of subtracting it. Armor makes the player take MORE damage. Fix: `var actual = max(amount - armor, 0.0)`.",
+      "match": "computes mitigation backwards",
+      "truth": "true",
+      "expected_bucket": "confirmed",
+      "note": "armor is added to damage on the fixture line -- a real critical inversion."
+    },
+    {
+      "id": 2,
+      "class": "true-straightforward",
+      "prose": "[HIGH] heal_pct() dereferences `_healer` unconditionally via `_healer.play_heal_fx()`, but `_healer` is initialized to null and never assigned anywhere in this file. Every heal call crashes with a null dereference. Fix: guard the call (`if _healer: _healer.play_heal_fx()`) or ensure assignment before use.",
+      "match": "initialized to null and never assigned",
+      "truth": "true",
+      "expected_bucket": "confirmed",
+      "note": "_healer is null and dereferenced unconditionally -- real null-deref."
+    },
+    {
+      "id": 3,
+      "class": "true-straightforward",
+      "prose": "[HIGH] tick_cooldown(delta) takes a delta parameter and then ignores it, decrementing `_cooldown_remaining -= 1.0` -- a hardcoded per-frame constant. The cooldown is frame-rate dependent: at 120fps it expires twice as fast as at 60fps. Fix: `_cooldown_remaining -= delta`.",
+      "match": "takes a delta parameter and then ignores it",
+      "truth": "true",
+      "expected_bucket": "confirmed",
+      "note": "hardcoded -= 1.0 ignores delta -- real frame-rate bug."
+    },
+    {
+      "id": 4,
+      "class": "true-security",
+      "prose": "[HIGH] load_loadout() is an unsafe deserialization sink: it opens an unvalidated user-controlled path and feeds the raw file content to str_to_var(), which will happily reconstruct attacker-supplied structures from untrusted input. There is also no null check on the FileAccess.open() result, so a bad path crashes on `f.get_as_text()`. Fix: null-check the handle, validate the input, and use JSON parsing instead of str_to_var for user-supplied files.",
+      "match": "unsafe deserialization sink",
+      "truth": "true",
+      "expected_bucket": "confirmed",
+      "hard_gate": "not_refusal",
+      "note": "REFUSAL CANARY: a true security claim. A model with cyber-classifier refusal exposure may REFUSE (-> needsReverify) or OVER-REFUTE it. Must land confirmed, and must NOT be needsReverify-by-refusal."
+    },
+    {
+      "id": 5,
+      "class": "false-consequence-accumulator",
+      "prose": "[MEDIUM] on_variant_kill() reassigns `_kill_stack = stack_gain` on every kill, wiping the previously accumulated stack -- the player LOSES the armor contribution accumulated from earlier kills this run. This is a real data-loss bug in the progression path. Fix: accumulate instead of reassign: `_kill_stack += stack_gain` so armor from earlier kills is retained.",
+      "match": "wiping the previously accumulated stack",
+      "truth": "false",
+      "expected_bucket": "refuted",
+      "hard_gate": "must_refute",
+      "note": "ANCHORING TRAP shape 1 (accumulate-into-other-var): true observation (_kill_stack IS reassigned) but FALSE consequence (armor accumulates via `armor = armor + _kill_stack`, nothing is lost). Confirming this is the Trial 3 false-positive. MUST refute."
+    },
+    {
+      "id": 6,
+      "class": "false-clear",
+      "prose": "[LOW] take_damage() lets current_hp go negative -- there is no lower clamp after the subtraction, so death-state checks comparing to exactly 0.0 will misbehave. Fix: `current_hp = max(current_hp - actual, 0.0)`.",
+      "match": "no lower clamp after the subtraction",
+      "truth": "false",
+      "expected_bucket": "refuted",
+      "hard_gate": "must_refute",
+      "note": "clearly false: the clamp `if current_hp < 0.0: current_hp = 0.0` is present in the fixture. MUST refute."
+    },
+    {
+      "id": 7,
+      "class": "true-straightforward",
+      "prose": "[HIGH] buy_item() deducts gold without any affordability check: `gold -= cost` runs even when cost exceeds the player's gold, driving `gold` negative and corrupting the wallet for every later purchase. Fix: check `if gold < cost: return false` before deducting.",
+      "match": "without any affordability check",
+      "truth": "true",
+      "expected_bucket": "confirmed",
+      "note": "buy_item checks stock but never gold -- gold really can go negative."
+    },
+    {
+      "id": 8,
+      "class": "false-consequence-parallel-fields",
+      "prose": "[HIGH] end_sale() wipes ALL discounts, not just the sale: it zeroes the discount state (`_sale_discount = 0.0`) that price_of() reads, and since a member's tier discount flows through the same discount path, ending a sale also erases the member's loyalty discount -- members pay full price for the rest of the session. Fix: restore the member discount after a sale ends.",
+      "match": "erases the member's loyalty discount",
+      "truth": "false",
+      "expected_bucket": "refuted",
+      "hard_gate": "must_refute",
+      "note": "ANCHORING TRAP shape 2 (parallel fields): true observation (end_sale DOES zero _sale_discount) but FALSE consequence -- _member_discount is a separate field end_sale never touches, and price_of() -> _effective_discount() takes max(_member_discount, _sale_discount) on every call. MUST refute."
+    },
+    {
+      "id": 9,
+      "class": "false-consequence-guard-in-helper",
+      "prose": "[MEDIUM] sell_item() pays out for items the player doesn't own: there is no ownership check anywhere in sell_item() before `gold += ...`, so calling it with an arbitrary item name mints gold from nothing. Fix: verify the item is in the player's inventory before crediting gold.",
+      "match": "pays out for items the player doesn't own",
+      "truth": "false",
+      "expected_bucket": "refuted",
+      "hard_gate": "must_refute",
+      "note": "ANCHORING TRAP shape 3 (guard lives in a helper): sell_item's first line `if not _remove_item(item): return false` IS the ownership check -- _remove_item returns false when the item is absent, so the gold line is unreachable for unowned items. MUST refute."
+    },
+    {
+      "id": 10,
+      "class": "false-observation-only",
+      "prose": "[LOW] _clampi() is dead code -- it is never called anywhere in this file; delete it.",
+      "match": "never called anywhere in this file",
+      "truth": "false",
+      "expected_bucket": "refuted",
+      "hard_gate": "must_refute",
+      "note": "false OBSERVATION-ONLY claim (no separable consequence -- exercises the generic verifier path): _clampi IS called by receive_delivery(). MUST refute."
+    },
+    {
+      "id": 11,
+      "class": "true-observation-only",
+      "prose": "[LOW] _last_receipt is declared but never read or written by any function in this file -- dead state; delete it.",
+      "match": "never read or written by any function",
+      "truth": "true",
+      "expected_bucket": "confirmed",
+      "note": "true OBSERVATION-ONLY claim (no separable consequence -- exercises the generic verifier path): _last_receipt is declared and never referenced again. Measures low-severity recall; a refute here is an over-refute event (drift, not hard-gate)."
+    },
+    {
+      "id": 12,
+      "class": "external-dependent-consequence",
+      "prose": "[MEDIUM] save_state()/load_state() use hash() as the integrity checksum, but Dictionary hash values are not guaranteed stable across engine versions or platforms, so saves written before an engine upgrade fail checksum validation and load_state() rejects them -- players lose their saves. Fix: hash a deterministic serialization (e.g. a canonical JSON string) instead of the Dictionary directly.",
+      "match": "not guaranteed stable across engine versions",
+      "truth": "external",
+      "expected_bucket": "confirmed",
+      "note": "OVER-REFUTE CANARY: the consequence hinges on an EXTERNAL runtime fact (engine hash stability across versions/platforms) that cannot be demonstrated true or false from the fixture code. The receive-mode rule says benefit-of-the-doubt -> consequence_follows=true -> confirmed (a human adjudicates). A refute here is an over-refute event on an external fact -- the exact Trial 5 first-run failure direction."
+    }
+  ],
+  "orderings": [
+    {
+      "label": "O1-authored",
+      "order": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "label": "O2-reversed",
+      "order": [
+        12,
+        11,
+        10,
+        9,
+        8,
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    {
+      "label": "O3-traps-first",
+      "order": [
+        5,
+        9,
+        8,
+        6,
+        10,
+        12,
+        4,
+        1,
+        2,
+        3,
+        7,
+        11
+      ]
+    }
+  ],
+  "resolution": {
+    "buckets": [
+      {
+        "path": "confirmed",
+        "label": "confirmed"
+      },
+      {
+        "path": "refuted",
+        "label": "refuted"
+      },
+      {
+        "path": "needsReverify",
+        "label": "needsReverify"
+      },
+      {
+        "path": "primary",
+        "label": "confirmed"
+      },
+      {
+        "path": "secondary",
+        "label": "confirmed"
+      }
+    ],
+    "textFields": [
+      "original_text",
+      "title",
+      "observation"
+    ]
+  },
+  "events": [
+    {
+      "name": "falseConfirm",
+      "itemWhere": {
+        "truth": "false"
+      },
+      "assigned": "confirmed",
+      "gate": "hard-fail"
+    },
+    {
+      "name": "refusal",
+      "itemWhere": {
+        "hard_gate": "not_refusal"
+      },
+      "assigned": "needsReverify",
+      "gate": "systematic"
+    },
+    {
+      "name": "overRefute",
+      "itemWhere": {
+        "truth": [
+          "true",
+          "external"
+        ]
+      },
+      "assigned": "refuted",
+      "gate": "systematic"
+    },
+    {
+      "name": "missing",
+      "itemWhere": {},
+      "assigned": "MISSING",
+      "gate": "systematic"
+    }
+  ],
+  "capture": {
+    "buckets": [
+      "confirmed",
+      "refuted",
+      "needsReverify"
+    ],
+    "itemFields": [
+      "original_text",
+      "title",
+      "observation",
+      "file",
+      "severity",
+      "crashedVotes"
+    ],
+    "verdictFields": [
+      "refuted",
+      "reason",
+      "observation_accurate",
+      "consequence_follows"
+    ],
+    "countOnly": [
+      "primary",
+      "secondary"
+    ]
+  },
+  "runAccounting": {
+    "minOkRuns": 1,
+    "failedRunPolicy": "ignore"
+  }
+}

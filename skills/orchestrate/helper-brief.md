@@ -4,24 +4,32 @@ Copy everything below the line into the helper's prompt and fill every `<slot>`.
 no CLAUDE.md and sees none of this conversation, so the brief is all it knows. Delete a line that
 does not apply; never send a slot unfilled.
 
-If you keep a routing table for a second model's helper, pick the route from it first: a reading or
-analysis job may go there instead of to a helper briefed from this template.
+If you keep a routing table for a second model's helper, pick the route from it first. A reading or
+analysis job goes to that helper, not to a helper briefed from this template, unless the second
+model cannot do it. Then the brief's first line says why, as `Route: Claude -- <reason>`, one of: a
+browser or sign-in, a connector, sensitive personal data, money or keys, checking the second model's
+own work, the user mid-job, briefing speed, a guard, hook, instruction or skill text, a review-fleet
+lens, or `<model> refused <call id>`. A dispatch guard can stop a `lean-reader`, `Explore` or `Plan`
+brief without that line before it goes out. A build brief (`lean-builder`, `lean-browser`) states
+its route the same way. Without a routing table, delete the route line below.
 
 Any worktree a session makes for a helper goes outside `<repo>/.claude/worktrees/` (where the app
-makes its own session worktrees): in a scratch folder or beside the repo. A worktree guard that
-treats every folder under that path as another session's refuses the helper's writes there, and the
-session's own, whoever made it (measured once).
+makes its own session worktrees): in the session's scratch folder or beside the repo
+(`git worktree add ../<repo>-<topic> -b <branch> <sha>`). A worktree guard that treats every folder
+under that path as another session's worktree, whoever made it, refuses the helper's writes there
+and the session's own (measured once: one wasted dispatch, about 19K tokens).
 
-A session that itself runs in an app-made worktree cannot give a helper a second worktree it made
-with `git worktree add`: the helper inherits the session's worktree guard and every write there is
-refused (measured once). Brief such a helper into the session's own worktree. Either way, the
-brief's first-write check below catches a refused worktree in one call.
+A session that itself runs in an app-made worktree (under `.claude/worktrees/`) cannot give a
+helper a second worktree it made with `git worktree add`: the helper inherits the session's
+worktree guard and every write there is refused (measured once: about 360K tokens of reading, then
+BLOCKED). Brief such a helper into the session's own worktree. Either way, the brief's first-write
+check below catches a refused worktree in one call.
 
-Pick the helper type by the tools the job needs: a lean build helper for files and the shell
-(`lean-builder`, if you define one); a lean helper that also has the browser and account-connector
-tools (`lean-browser`, if you define one) when the job needs a browser or a mail and calendar
-connector. The browser helper carries the build helper's rules too, plus rules for the user's
-signed-in accounts, so a job that needs neither still goes to the build helper.
+Pick the helper type by the tools the job needs (both types are in this repo's `agents/`):
+`lean-builder` for files and the shell; `lean-browser`, which also has the browser and
+account-connector tools, when the job needs a browser or a mail and calendar connector. The browser
+helper carries the build helper's rules too, plus rules for the user's signed-in accounts, so a job
+that needs neither still goes to `lean-builder`.
 
 A helper that will wait on a long background command (a test tier, a mutation battery) goes out
 as a background helper (the Agent tool with `run_in_background: true` where it offers the choice;
@@ -29,6 +37,8 @@ a Workflow `agent()` runs in the foreground): a foreground helper's background c
 when it gives its final answer, so it must block on the command itself (part 5 says how).
 
 ---
+
+Route: Claude -- <the reason the second model cannot do this job, from the list above>
 
 You are a helper for one bounded job. You start without the user's rules, so everything you
 need is in this brief.
@@ -51,6 +61,9 @@ lines it rests on.>
   is refused, stop and report BLOCKED with the refusal, word for word.
 - Leave alone: <files and folders this job must not touch, e.g. live files under ~/.claude/, the
   project's upgrade queue>.
+- A list in this brief of the files you may change also covers any file the project's commit hook
+  requires for them, each named in your report (a registry a new script must join, every test that
+  cuts a changed hook).
 
 ## 3. The rules
 
@@ -72,9 +85,12 @@ lines it rests on.>
   the user approved, quoted word for word with where they said it. Nothing else is approved, and
   without such a quote mail and calendar connectors stay read-only.>
 - A test that starts the code under test as a process names its own cap: <the cap>.
-- If the job makes options the owner picks between, write the manifest for the project's
-  standard comparison page and run that tool's check. Never build your own comparison page
-  and never serve it: the main session serves it.
+- If the job makes options the user picks between, write a `compare-choices.py` manifest (its one
+  `keep` choice, Keep as is, first; another model's choice last) and run
+  `python "$HOME/.claude/compare-choices.py" check <manifest> --live`; for options that are images, a
+  `compare-images.py` spec and its `check <spec> --live` instead (both from this repo's `scripts/`).
+  Never build your own comparison page and never run `serve`: the main session serves it with
+  `--owner`.
 - <Rules of this project that this job touches, pasted: forbidden files, ownership, data rules.>
 
 ## 4. The checks
@@ -85,7 +101,13 @@ Run from <the worktree root>, in this order; each must exit 0:
 2. <the project's lint commands, pasted from its own roster, never a hand-picked list (for
    example the output of `bash run-tests.sh --list-lints`); run each as the roster says.>
    Run them again after your commit (some list files through git); that run is the one that counts.
-3. <the project's verify command, if the job needs it>
+3. Every other test in the project's test folder (for example `tests/test-*.py`, `tests/test-*.sh`)
+   that names any path your branch changed (the changed test files themselves left out) — search
+   that folder for each changed path and run every match, reporting the list and its count
+   (including 0 when none match).
+4. <the project's verify command, if the job needs it>
+5. <when running a whole mutation battery that the project shards, run it in the background through
+   the project's shard runner (or only the named rows, where the battery can select them).>
 
 ## 5. The report
 

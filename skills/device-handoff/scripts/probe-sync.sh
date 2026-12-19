@@ -192,7 +192,7 @@ N_TOP_MD=$(git -C "$CUR_WT" ls-files -- 'memory/*.md' 2>/dev/null | wc -l | tr -
 # a project whose memory is simply git-tracked, with nothing to copy, is the cleanest
 # arrangement and was classified as having NO transport at all. Measured on a sibling
 # project with 58 tracked memory files carried between two machines for its whole life;
-# the probe said "none", the session repeated it, and the owner corrected it in one line.
+# the probe said "none", the session repeated it, and the user corrected it in one line.
 # The failure is loud and wrong in the ALARMING direction, which is worse than silent:
 # it invites a session to BUILD a transport, and the obvious build is a sync bucket --
 # the mechanism this estate already superseded by moving memory into git.
@@ -263,7 +263,7 @@ echo "== BUCKET MATCH (does a sync-root bucket belong to THIS project?) =="
 # A sync root merely EXISTING is not enough -- other projects' buckets share it.
 # Skill Step-2 branch 4 (out-of-band) keys off a POSITIVE bucket-match line.
 # Tiers, strongest first: declared > exact > alias > substring. The recipe's
-# sync-bucket: line is the owner's own statement; the exact tier is a NAME
+# sync-bucket: line is the user's own statement; the exact tier is a NAME
 # COINCIDENCE (another project's `my-app` against this repo's `MyApp`), so the
 # declaration wins (since 2026-10-15; exact used to). A tier with TWO OR MORE
 # hits is no match AT THAT TIER, with a `bucket-match-warning: ambiguous` line:
@@ -304,7 +304,7 @@ NDECL=$(norm "$DECLARED")
 # settle-it hint below would have DECLARED the dead bucket. Matching on bucket NAMES
 # alone cannot see this. Deliberately NOT a `*retired*` glob and NOT case-insensitive:
 # a live bucket legitimately holds memory files such as
-# project_debug_menu_grants_retired.md. A retired bucket that is ALSO this project's
+# project_<topic>_retired.md. A retired bucket that is ALSO this project's
 # exact/declared/alias match is a CONFLICT (a stale name or declaration), printed as a
 # bucket-match-warning and treated as no match -- never as a positive bucket-match.
 # A retired bucket that would have been this project's substring (lowconf) candidate
@@ -427,8 +427,8 @@ else
     echo "bucket-match-lowconf (substring only -- confirm with the user before treating as branch 4; never silently execute, never silently ignore):"
     printf '%s' "$SUBSTR_LIST" | sed '/^$/d;s/^/  candidate: /'
     # Name the PERMANENT fix at the moment of need, not just the one-time decision.
-    # Measured on a sibling project: a folder-name mismatch (repo `X - Final Solution
-    # type v2` vs bucket `X-AUTOMATION`) made this lowconf every time, and NINE
+    # Measured on a sibling project: a folder-name mismatch (the repo folder had a long
+    # descriptive name, the bucket a short one) made this lowconf every time, and NINE
     # consecutive handoffs each paused to re-adjudicate a settled fact -- the recorded
     # answer lived in the recipe's prose, which no detector reads. The loop closed only
     # when someone finally added the machine-readable line below.
@@ -579,7 +579,7 @@ fi
 # == OUT-OF-REPO DELIVERABLES == (departure only). Measured (a sibling project,
 # 2026-09-30): another agent wrote a 481-file, 52 MB audit to ~/Documents/<NAME>_SEO_.../
 # with a README_CLAUDE.md addressed to Claude. Everything above enumerates the repo tree,
-# so the departure named nothing and the owner had to ask for it by hand. This section
+# so the departure named nothing and the user had to ask for it by hand. This section
 # POINTS at such a dir so the handoff report can name it; it never copies, moves or
 # modifies anything (copying was refused as a sensitive source), and it never blocks.
 # Two traps, both from the incident:
@@ -622,7 +622,7 @@ if [ "$DIRECTION" = departure ]; then
       printf '%s\n' "$1" | sed 's/\([a-z0-9]\)\([A-Z]\)/\1 \2/g; s/\([A-Z]\)\([A-Z][a-z]\)/\1 \2/g' \
         | tr -c 'A-Za-z0-9\n' '\n' | tr 'A-Z' 'a-z' | sed '/^$/d'
     }
-    DELIV_STOP=" claude website site main project projects repo the and docs app web for with final solution type "
+    DELIV_STOP=" claude website site main project projects repo the and docs app web for with "
     DELIV_TOKS=""
     while IFS= read -r w; do
       [ "${#w}" -ge 3 ] || continue

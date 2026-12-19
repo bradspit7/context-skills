@@ -10,6 +10,7 @@ Twelve skills in four families, plus a standalone [memory recall layer](recall-l
 - **`reflect-upgrades/`** — after substantial work, decides where each lesson should act (reuse an existing tool, fix the code, a check the project already runs, a shared guard, a path rule, a skill step, or a note) and, at every `update-context` wrap, builds exactly one — anything bigger goes to the project's `UPGRADE-QUEUE.md`. Also nudged mid-session by a once-per-session `UserPromptSubmit` hook bundled under the skill (`hooks/upgrade-reflection-nudge.py`); nudge and manual firings route and queue but never build. Bundles `scripts/capability-index.py` (find an existing tool by what it does).
 - **`device-sync/`** — one-command cross-device **arrival**. Detects the project's documented session-start + memory-sync transport (git-in-repo, in-repo mirror, OS-synced junction, or an out-of-band bucket), runs it in the arrival direction (remote → local), then hands off to `analyze-context` for the briefing. For when you sit down at a different machine. Bundles `scripts/probe-sync.sh`.
 - **`device-handoff/`** — the **departure** counterpart. Runs `update-context`, pushes memory out in the departure direction (local → remote), and pushes every repo with unpushed commits, so the next machine you use receives the work. Shares the same `scripts/probe-sync.sh`.
+- **`signoff/`** — end-of-night sign-off: every open session on this machine wraps and pushes (one pusher per repo), then a report and a PC shutdown with a cancel window.
 
 **Process suite** — the development loop from idea to integrated code, designed as drop-in replacements for the superpowers plugin's brainstorming / writing-plans / executing-plans / subagent-driven-development / dispatching-parallel-agents:
 
@@ -27,6 +28,7 @@ The process suite is deliberately mechanical — judgment is moved into explicit
 **Rationed audit** — one skill for auditing a whole project *from* a scarce, expensive model without blowing the usage window:
 
 - **`deep-audit/`** — cheap Sonnet finders enumerate candidate defects across the surface; a **capped** few premium verifiers (refute-by-default) confirm only the high-value residue. The hard budget lever is the verifier `cap` — premium spend is bounded by it, not by codebase size (`cap: 0` is a free dry run that prices the audit before you commit premium tokens). Bundles `scripts/scout-then-verify.workflow.js`, the tested rationing engine (per-key accounting, a vacuity gate, overflow-deferred-not-dropped, and needsReverify safety). Uses `orchestrate` for the cheap fan-out.
+- **`codex-sweep/`** — spends a second model (Codex) on a whole project or grades its docket, and offers a short list the user says yes or no to.
 
 **Also ships: `recall-layer/`** — a standalone local memory recall layer over your memory/notes markdown: SQLite FTS5 keyword search plus an optional semantic half (local Ollama embeddings + sqlite-vec), with the hooks, index builders, and `/memory-search` / `/recall` / `/semantic-search` commands that wire it up. Not a skill — install and usage docs live in [`recall-layer/README.md`](recall-layer/README.md).
 

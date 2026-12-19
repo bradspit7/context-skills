@@ -43,6 +43,17 @@ A two-engine, fully-local recall layer over your Claude memory + notes. Nothing 
 
 Point both indexers at the identical roots and the two DBs cover the same corpus by construction. Both skip `.git/.obsidian/node_modules/.venv/__pycache__/vendor/worktrees` and `.bak/.tmp/.swp` files. A note is keyword-findable right after an FTS rebuild; semantic-findable after the next vector rebuild — so if recency matters, lean on FTS (its rebuilds are cheap).
 
+### List in-repo memory as a root, and read what each root contributes
+
+The fallback (item 3) reaches a project's memory only when it sits in `~/.claude/projects/<slug>/memory`, directly or through a junction into the repo. **A project that keeps its memory inside its repo (a `continuation/memory/` folder, say) is invisible until that folder is a root of its own.** Measured once: the configured roots reached 72 memory docs of one project (its harness memory dir is a junction into the repo), only 4 of a second project's 63 (the real corpus sat unread in the repo) and none of a third's, so `/recall` answered "no memory on this" for two live projects, which reads exactly like a real absence. Do not fix that with a junction when a project deliberately keeps out-of-repo notes (notes that must never ship in a client repo) apart from its in-repo memory: the junction merges the two. List the in-repo folder in `fts-roots.txt` instead. A root that is absent on this machine is reported, not fatal, so one roots file can name folders that are checked out on only some machines.
+
+The keyword indexer says what each root really contributed rather than whether it exists, because a root that exists and yields nothing is the failure it actually had:
+
+- `--roots` prints `added`, `dup` and a status per root: `ok`; `dup-of` (healthy: every file it holds already arrived through another root, by junction or as a byte-identical copy); `EMPTY` (it holds no markdown at all: a configuration error); `MISSING`. Then a `TOTAL` line.
+- `--rebuild` prints `ROOT <status>: <root>` on stderr for every root that is not `ok`, and its summary line counts the byte-identical copies it collapsed.
+
+**The keyword index dedupes by resolved path, then by content.** A file reached through two roots (a junction) is indexed once. Separate files holding the same bytes (a committed memory mirror, `memory.pre-*` backup dirs) collapse to one pointer: the copy the harness loads (`~/.claude/projects/<slug>/memory/...`) if there is one, else the copy under the earliest root. Measured once: 148 such copies in a 1,205-doc corpus, and one recall probe spent 2 of its 3 slots on the same note through two paths. Same bytes means the same indexed body, so a collapse only drops a second pointer to identical text; an unreadable file is never grouped with anything. The semantic indexer does not collapse copies yet, so with overlapping roots `/semantic-search` can still return one note twice.
+
 ---
 
 ## Install — keyword half (do this first; zero deps)
@@ -55,7 +66,7 @@ printf '%s\n' "$HOME/.claude/projects" > ~/.claude/memory-sync/fts-roots.txt   #
 
 # 2. build the index (pure stdlib python — use a REAL python, NOT the MS Store python3 stub)
 python ~/.claude/memory-sync/build-search-index.py --rebuild
-python ~/.claude/memory-sync/build-search-index.py --roots          # sanity: prints resolved roots + exists/MISSING
+python ~/.claude/memory-sync/build-search-index.py --roots          # sanity: files each root added, dups, ok/dup-of/EMPTY/MISSING
 python ~/.claude/memory-sync/build-search-index.py --query "loss limit" --limit 5
 ```
 
@@ -114,7 +125,7 @@ The on-demand `/recall` works fully without the hook — the hook is just the am
 The **no-Ollama counterpart** to `semantic-recall.sh`, for anyone running the FTS half only. Two pure-stdlib Python hooks (no `jq`, no venv, no Ollama):
 
 - **`fts-recall.py`** (UserPromptSubmit) — surfaces FTS notes that share the prompt's *distinctive* terminology on every substantive prompt, no manual `/recall`. Fired naively, keyword match is noisy, so it gates on three things: a generic-word **stoplist**; **≥2 distinctive terms** (≤ `DF_MAX` docs) that **co-occur** within ~160 chars in a note; and **≥1 rare anchor** term (≤ `RARE_ANCHOR` docs). The rare-anchor gate is what stops rare-but-generic English words (e.g. "stricter") from dragging in unrelated notes. Skips prompts <25 chars and slash-commands; **always exits 0 / fails silent**. Tunables: `FTS_RECALL_DF_MAX` / `FTS_RECALL_RARE_ANCHOR` / `FTS_RECALL_MAX_RESULTS`; set `FTS_RECALL_LOG=1` to append an audit line per fire to `~/.claude/.fts-recall.log` (records the prompt snippet + the anchor term that triggered it — handy for spotting a generic word to add to the stoplist).
-- **`fts-refresh.py`** (SessionStart) — rebuilds `search.db` only when a memory `.md` is newer than the index (mtime check, backgrounded). Event-driven freshness for the keyword half, so you don't have to wire `--rebuild` into your memory-write flow.
+- **`fts-refresh.py`** (SessionStart) — rebuilds `search.db` only when a memory `.md` is newer than the index (mtime check, backgrounded). Event-driven freshness for the keyword half, so you don't have to wire `--rebuild` into your memory-write flow. The hook returns at once: a detached copy of itself runs the rebuild and waits on it, so a rebuild that **fails** is recorded rather than lost (a bare background launch of the indexer could never see it fail). A failure to start, a non-zero exit (`indexer-exit-<n>`) or an error in the hook itself becomes one **metadata-only** `card-error` row in `~/.claude/run/rule-events/<session>.jsonl` (override the folder with `CLAUDE_RULE_EVENTS_DIR`): time, host, project folder name, hook name and the reason, never a file path, exception text or memory content. It records through `hooklib.rule_event` when `hooklib.py` sits beside the hook (or in a repo checkout's `scripts/`), and writes the same row itself otherwise.
 
 ```bash
 cp hooks/fts-recall.py hooks/fts-refresh.py ~/.claude/hooks/   # the wiring below invokes them from here
@@ -126,10 +137,13 @@ cp hooks/fts-recall.py hooks/fts-refresh.py ~/.claude/hooks/   # the wiring belo
     "type": "command", "command": "python \"$HOME/.claude/hooks/fts-recall.py\"", "shell": "bash"
   } ] } ],
   "SessionStart": [ { "hooks": [ {
-    "type": "command", "command": "python \"$HOME/.claude/hooks/fts-refresh.py\"", "shell": "bash"
+    "type": "command", "command": "python \"$HOME/.claude/hooks/fts-refresh.py\"", "shell": "bash",
+    "async": true
   } ] } ]
 }
 ```
+
+**Wire `fts-refresh.py` with `"async": true` and `fts-recall.py` without it.** `fts-refresh.py` only observes: it prints nothing and changes nothing the session reads, so running it in the background costs the session no start-up time (Claude Code enforces no `timeout` on an async hook, so leave that field off). `fts-recall.py` must stay synchronous: its recall output is context the session reads with the very prompt that triggered it, and an async hook's output arrives only on the next turn.
 
 **Two Windows gotchas, both learned the hard way — the working configuration hardcodes absolute paths for
 each.** (1) `"shell": "bash"` means `%USERPROFILE%` never expands; it is `cmd.exe` syntax and arrives as a

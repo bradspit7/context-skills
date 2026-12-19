@@ -27,7 +27,7 @@
       "send_globs": ["**/*.py", "**/*.js", "**/*.ts", "**/*.ps1", "**/*.sh"],
       "extra_never_send_globs": ["records/**", "logs/**", "exports/**", "uploads/**", "**/*.json", "**/*.jsonl",
         "**/*.csv", "**/*.xlsx", "**/*.har", "**/*.pdf"],
-      "extra_never_send_patterns": ["(?i)\\b(DOB|date of birth)\\b", "(?i)\\baccount\\s*#?\\s*\\d{5,}"]
+      "extra_never_send_patterns": ["(?i)\\b(DOB|date of birth|MRN|medical record number)\\b", "(?i)\\b(account|chart|record)\\s*#?\\s*\\d{5,}"]
     },
     "sensitive-data-project-v2": {"same": "sensitive-data-project"}
   }

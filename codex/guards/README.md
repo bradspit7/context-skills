@@ -10,6 +10,11 @@ python codex/guards/install.py --apply
 python codex/guards/install.py --verify
 ```
 
+`--verify` checks the installed files and their wiring only. The behavioural test suite that
+exercises each guard on real commands is not published here, so after installing, run one denied
+and one allowed command by hand (for example a direct `codex exec` and `codex --version`) before
+relying on the guards.
+
 Open **Settings > Hooks** in Codex Desktop or **/hooks** in the CLI.
 Review the user PreToolUse command ending in `continuity-guards/<version>/pre_tool_use.py`.
 Confirm that Codex shows it as enabled and trusted, then restart Codex and check again.

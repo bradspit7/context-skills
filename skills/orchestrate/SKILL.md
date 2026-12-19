@@ -35,12 +35,11 @@ A context monitor hook can say this at a session's first prompt, and again after
   user's sign-ins, a connector or the user mid-job, or that writes instruction, memory or skill text,
   or touches personal data, money or keys, stays here. Record whether each answer was used as is,
   corrected in a minor way, corrected in a serious way, or rejected, or the table never learns.
-- **A reading helper of your own states why the second model cannot take the job.** With such a
-  table, its brief's first line is `Route: Claude -- <reason>`, one of: a browser or sign-in, a
-  connector, sensitive personal data, money or keys, checking the second model's own work, the user
-  mid-job, briefing speed, a guard, hook, instruction or skill text, a review-fleet lens, or
-  `<model> refused <call id>`. A read-only helper dispatch (any of the three reader types below)
-  without that line can be stopped before it goes out by a dispatch guard; a reading job with none
+- **A reading helper of your own states why the second model cannot take the job.** With this
+  repo's Codex workflow (`codex-ask.py --routes` is its routing table), its brief's first line is
+  `Route: Claude -- <reason>`, naming one reason the shipped dispatch guard recognizes: browser or sign-in, connector, personal data, money, keys, secrets or credentials, checks Codex's work, user mid-job, briefing, guard, hook, rulebook or skill text, review fleet, review owed, or `Codex refused <call id>`.
+  A read-only helper dispatch (any of the three reader types below) whose line is missing or names
+  none of them is stopped before it goes out by that guard; a reading job with none
   of those reasons goes to the second model's helper instead. In a project that handles sensitive
   personal data, code-only reading can still go to that helper, from a sealed copy: a temporary
   folder holding only the tracked code files the project's rules let leave, never its data.

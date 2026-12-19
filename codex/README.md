@@ -635,8 +635,10 @@ Keep prompts minimal. Codex reads the real files; the prompt's job is the task a
 - **Never paraphrase a contract into the prompt.** Codex reads the code faithfully and will find
   "contradictions" against whatever contract the prompt asserts; a misremembered contract becomes
   a phantom finding. Point it at the artifact's own header or contract, or state none.
-- **What a read-only call can and cannot do.** It can search the web: answers cite live pages and
-  real contacts, so a sweep does not need Claude to do the web research. It cannot render pages:
+- **What a read-only call can and cannot do.** It can search the web: answers cite live pages, so a sweep does not need
+  Claude to do the web research. Contact addresses it reports are usually real (26 of 31 were
+  printed on the source page when fetched; the misses were script-rendered pages and a site that
+  refused the fetch), but printed on a page does not mean that inbox handles the request. It cannot render pages:
   a browser cannot start in the read-only sandbox and direct fetches are blocked, so hand it fresh
   screenshots with `--image`, or its design judgments rest on old screenshots and source.
   Web-heavy calls at top effort cost about 3.3 points each (measured on three calls), against at

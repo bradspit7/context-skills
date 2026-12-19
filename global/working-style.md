@@ -172,8 +172,9 @@ reasoning well about fit.
 measure their real habits and show the numbers.
 
 **Why.** Asked for a time rule to choose a short or full session briefing, Claude proposed 24 hours
-without checking. The user asked whether it would ever fire. Measured, it would almost never have
-fired. The user picked a much shorter cutoff from the measured table.
+without checking. The user asked whether it would ever fire. Measured, it would have fired on 3 of
+52 arrivals in a month. The user picked 8 hours from the measured table. Measure your own
+distribution before adopting either number.
 
 **How to apply.** Session transcripts under `~/.claude/projects/` hold every command with its time,
 and `git log -- HANDOFF.md` holds every wrap from every machine. Count how often the rule would have

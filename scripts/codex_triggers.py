@@ -343,7 +343,7 @@ def plan_packet(t, rules):
             fence = marker[1]
         elif re.match(r"^(?:#{2,4} (?:Task\b|\d)|\d+\. )", line, re.I):
             count += 1
-    if count < 3 and not re.search(r"\b(write path|guard|hook|money|payment|key|secret|token|personal data|credential)\b",
+    if count < 3 and not re.search(r"\b(write path|guard|hook|money|payment|key|secret|token|personal data|patient|health data|credential)\b",
                                    body, re.I):
         raise Skip("fewer than 3 tasks")
     label = "plan %s rev %d" % (t["plan_key"], t["revision"])

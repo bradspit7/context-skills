@@ -810,7 +810,9 @@ Refute only when the consequence is demonstrably false **from the code** (trace 
 judging it needs external library or runtime facts, do not refute: give it the benefit of the doubt
 and flag it for a human. For someone else's review, discarding a real finding is worse than flagging a
 non-issue. Never auto-apply. For a clean trial, rename or strip any on-disk fixture with planted
-`BUG N` comments: it is an answer key the trial agents can read (one verifier cited it).
+`BUG N` comments so neither a filename nor a content search finds the labelled copy: it is an
+answer key the trial agents can read (one verifier cited it). Afterwards, grep the verdicts to
+confirm the discriminating ones did not cite it, and void a trial where they did.
 
 ### A rate is an artifact if its recorder shipped mid-series
 

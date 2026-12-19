@@ -4,14 +4,15 @@ Copy everything below the line into the helper's prompt and fill every `<slot>`.
 no CLAUDE.md and sees none of this conversation, so the brief is all it knows. Delete a line that
 does not apply; never send a slot unfilled.
 
-If you keep a routing table for a second model's helper, pick the route from it first. A reading or
-analysis job goes to that helper, not to a helper briefed from this template, unless the second
-model cannot do it. Then the brief's first line says why, as `Route: Claude -- <reason>`, one of: a
-browser or sign-in, a connector, sensitive personal data, money or keys, checking the second model's
-own work, the user mid-job, briefing speed, a guard, hook, instruction or skill text, a review-fleet
-lens, or `<model> refused <call id>`. A dispatch guard can stop a `lean-reader`, `Explore` or `Plan`
-brief without that line before it goes out. A build brief (`lean-builder`, `lean-browser`) states
-its route the same way. Without a routing table, delete the route line below.
+With this repo's Codex workflow installed, pick the route first with
+`python $HOME/.claude/codex-ask.py --routes`. A reading or analysis job goes to Codex's helper
+(`codex-ask.py --kind helper`), not to a helper briefed from this template, unless Codex cannot do
+it. Then the brief's first line says why, as `Route: Claude -- <reason>`, naming one reason the
+shipped dispatch guard (`scripts/cross-project-dispatch-guard.py`) recognizes: browser or sign-in, connector, personal data, money, keys, secrets or credentials, checks Codex's work, user mid-job, briefing, guard, hook, rulebook or skill text, review fleet, review owed, or `Codex refused <call id>`.
+Use those words: the guard stops a `lean-reader`, `Explore` or `Plan` brief whose line is missing
+or names none of them. A build brief (`lean-builder`, `lean-browser`) states its route the same
+way. Without that guard installed the line is optional; with a different second model, keep the
+shape and your own reasons.
 
 Any worktree a session makes for a helper goes outside `<repo>/.claude/worktrees/` (where the app
 makes its own session worktrees): in the session's scratch folder or beside the repo

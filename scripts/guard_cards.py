@@ -475,8 +475,9 @@ CODEX_DIRECT_MESSAGE = (
     "<file>`: it holds the user's rule that agents stop at 85% weekly Codex usage (2026-10-19) and "
     "the model floor, which a direct `codex exec` skips. `codex-ask.py --status` shows the budget.")
 # `codex sandbox` runs a command under Codex's Windows sandbox token and makes no model call, so
-# it spends no Codex usage, but it is NOT a free subcommand: it is denied with its own message
-# (ask the user first), and no token lets it through. A Codex run inside the sandboxed command,
+# it spends no Codex usage, but it is NOT a free subcommand: it is denied with its own message, and
+# no token lets an agent run it (the private setup this came from allowed one narrowly scoped, logged
+# override for a single sandbox test; the public copy has none, so the user runs it themself). A Codex run inside the sandboxed command,
 # an option this list does not know, a sandbox two wrapper levels in and `codex sandbox
 # uninstall` are Codex runs and get the codex-direct message. The options are those
 # `codex help sandbox` lists (codex-cli 0.144.4, the npm one, and 0.178.0-alpha.5, the Codex
@@ -486,8 +487,8 @@ CODEX_DIRECT_MESSAGE = (
 # machine-wide accounts and network rules: a change to the machine.
 CODEX_SANDBOX_MESSAGE = (
     "`codex sandbox` makes no model call, but it is not a free subcommand: it runs a command "
-    "under Codex's sandbox token. Ask the user before running it. `codex help sandbox` stays "
-    "free.")
+    "under Codex's sandbox token, and this guard lets no agent run it. If the user wants it run, "
+    "they run it in their own terminal. `codex help sandbox` stays free.")
 _CODEX_SANDBOX_VALUE_OPTS = frozenset(("-c", "--config", "--sandbox-state-json", "--enable",
                                        "--sandbox-state-readable-root", "--disable", "-P",
                                        "--permission-profile", "-p", "--profile", "-C", "--cd"))
@@ -6272,12 +6273,13 @@ _CODEX_WORD = re.compile(r"\bcodex\b", re.I)
 _APOS = "['" + chr(0x2019) + "]"  # a straight or a curly apostrophe
 # The fixed reasons a reading job stays with Claude: (category, pattern), matched loosely and in
 # this order against the rest of a `Route: Claude` line. The category is the rule event's reason
-# code, route:<category>. personal-data covers "personal data" and "sensitive personal data"; the
+# code, route:<category>. personal-data covers "personal data", "sensitive personal data" and the
+# older health wordings ("patient data", "health data", "PHI"); the
 # user reason also takes the older wording with "owner" in place of "user".
 ROUTE_REASONS = tuple((category, re.compile(pattern, re.I)) for category, pattern in (
     ("browser", r"\bbrowsers?\b|\bsign(?:ed)?[ -]?ins?\b|\blog(?:ged)?[ -]?ins?\b"),
     ("connector", r"\bconnectors?\b|\bmcp\b"),
-    ("personal-data", r"\bpersonal[ -]+data\b"),
+    ("personal-data", r"\b(?:personal|patients?(?:" + _APOS + r"s?)?|health)[ -]+data\b|\bphi\b"),
     ("money", r"\bmoney\b"),
     ("secrets", r"\bkeys?\b|\bsecrets?\b|\bcredentials?\b"),
     ("checks-codex", r"\bcheck(?:s|ing)?\s+codex(?:" + _APOS + r"?s)?\s+(?:own\s+)?work\b|"

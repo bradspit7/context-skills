@@ -13,6 +13,10 @@ python codex/website/install.py
 python codex/website/install.py --apply
 ```
 
+The installer checks the files it writes and their wiring only. The live test that runs every
+registered launcher against its tracked scripts is not published here; until you have one, check a
+site's launcher by hand once after installing.
+
 ## The site list
 
 `sites.json` (beside `install.py`, or `--sites FILE`, or `WEBSITE_SITES_FILE`)

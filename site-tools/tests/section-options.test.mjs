@@ -50,7 +50,7 @@ const MAIN_TOOLS = {
       page_kind: 'regulated',
       scope_files: [`${MAIN_MEM}/claims_products.md`, `${MAIN_MEM}/claims_service_scope.md`, `${MAIN_MEM}/claims_payment_scope.md`, `${MAIN_MEM}/claims_content_framing.md`],
       canon: `${MAIN_MEM}/canonical_facts.yaml`,
-      rules: 'No financing-as-service, Premium-not-at-Northside, no sliding-scale/payment-plan language, "$99/month flat rate", "guaranteed results" banned, Express plan weekly/monthly only.',
+      rules: 'No financing-as-service, Premium-not-at-Northside, no installment-discount or introductory-offer language, "$99/month flat rate", "guaranteed results" banned, Express plan weekly/monthly only.',
       precedence: `Canon precedence (#211): those specific values are convenience copies. Authority order: the OWNING source file (named in ${MAIN_MEM}/canonical_facts.yaml's source: field for each fact — e.g. Premium-not-at-Northside is matrix-owned, not a claims_* file) > ${MAIN_MEM}/canonical_facts.yaml (a derived registry; its canonical: text is reference-only) > this embedded prose. On a registry-vs-source disagreement the owning source wins and the registry is the stale copy. If a regulated fact you'd emit disagrees with canon, take the value from its OWNING source file (never the stale convenience copy) and list the drift in selfReportedRisks.`,
       services_owner: `${MAIN_MEM}/project_location_services_matrix.md`,
     },
@@ -59,7 +59,7 @@ const MAIN_TOOLS = {
       note: 'The host repaints text via (0,1,1) rules (.prose-content h2/h3/p/li/a force dark article colors — on a dark module band that computes dark-on-dark invisible) and leaks li::before dots + h2 border-top bands into inlined modules.' },
     port_wraps: { fullspan: { host: 'rail-grid-wrap', add: 'fullspan-wrap', main: 'rail-grid-main', sheet: 'redesign.css', outer: ['section.section.light'], remove: 'aside.rail-grid-aside',
       note: 'this section takes the side card\'s column too: about 980px wide in a 1280 window' } },
-    cta: { callback_selector: 'a[href$="#request-appointment"]', callback_name: 'Request a Callback', call_name: 'Call' },
+    cta: { callback_selector: 'a[href$="#request-info"]', callback_name: 'Request a Callback', call_name: 'Call' },
     wildcard: {
       house: 'light article panels inside a dark evergreen frame, Playfair Display type over Source Sans body, sandstone callout panels, small uppercase letter-spaced labels and eyebrows, and editorial "fullspan" layouts with a fact rail beside a narrative column',
       palette: 'BRAND COLOUR (fixed for every option, the Wildcard included: the user wants each option to look like it belongs to Example Brand): every colour you paint (text, grounds, borders, rules, shadows, gradients, SVG fills and strokes, dither and pattern fills) is one of DESIGN.md\'s colour tokens, or a tint, shade or transparency of one. The brand hues are pine, fernleaf, stone, fog and bark. Small green text on a light ground uses the AA text tokens accent-strong (links) or label-ink (labels), with accent-stronger for hover and focus, never pine. Grounds and body text use DESIGN.md\'s neutrals and text inks (paper, pale-panel, quiet-panel, the sandstones, the forest and moss greens, ink, copy-ink, text-ink, note-ink). A hue from anywhere else, the seed world\'s own colours included, is a defect. Read the values in DESIGN.md\'s front-matter colors: block and its "## Colors" section only; the rest of that file describes the house layout this option may leave. Carry the world\'s colour IDEA into these tokens (how few colours it uses, its contrast, flat or dithered fills), never its hues.',
@@ -93,7 +93,7 @@ if (process.argv.includes('--print-fixtures')) {
 }
 // The main fixture's words and paths: none may reach any prompt, schema or manifest of a run with OTHER_TOOLS.
 const MAIN_TOKENS = ['continuation/memory', 'project_design_system', 'site-visual-prefs', 'site_human_voice', 'SIDE-STRIPE', 'side-stripe',
-  'prose-content', '.article-body', 'request-appointment', 'Request a Callback', 'REQUEST A CALLBACK', 'financing-as-service', 'Premium-not-at-Northside', 'canonical_facts',
+  'prose-content', '.article-body', 'request-info', 'Request a Callback', 'REQUEST A CALLBACK', 'financing-as-service', 'Premium-not-at-Northside', 'canonical_facts',
   'fullspan', 'rail-grid', 'redesign.css', '/styles.css', 'Example Brand', 'sandstone', 'Playfair', 'evergreen', 'fernleaf', 'roomy + layered',
   'project_location_services_matrix', 'public/']
 
@@ -830,21 +830,21 @@ console.log('section-options.js (portsim: the class-clash report in the Measure 
 {
   const base = { ...sectionArgs, inArticle: true, reference: 'sandbox/test/ref.html' }
   const withClash = (collisions, clashOk = true, clashError = '') => ({ ...okRows(60, 60, 14, 0), clashOk, collisions, clashError })
-  const r = await runSO(base, { verify: { a: cleanV, b: cleanV }, measure: { a: withClash(['sb-label', 'btn-solid']), b: withClash([]) } })
+  const r = await runSO(base, { verify: { a: cleanV, b: cleanV }, measure: { a: withClash(['ql-caption', 'btn-solid']), b: withClash([]) } })
   const M = r.byLabel['measure:a'] || ''
   ok(M.includes('section-options-measure.py" "sandbox/test/section-options/opt-a.html" --key a')
      && M.includes('python "$HOME/.claude/site-tools/section-options-portsim.py" "sandbox/test/section-options/opt-a.html" --clash-only')
      && M.includes('sitewide stylesheets (/styles.css, /redesign.css)'),
      'clash: the Measure relay runs the class-clash command on the same fragment it measures, against the project\'s sitewide sheets')
   const oa = optOf(r, 'a'), ob = optOf(r, 'b')
-  ok(/CLASS COLLISION: this fragment's own <style> styles \.sb-label, \.btn-solid/.test(oa.integrationNotes || '')
-     && JSON.stringify(oa.collisions) === '["sb-label","btn-solid"]'
-     && JSON.stringify(r.result.classCollisions) === '{"a":["sb-label","btn-solid"]}',
-     'clash: a collision is named in the option\'s engineer note, its collisions field and the run\'s classCollisions (the sb-label RED)')
+  ok(/CLASS COLLISION: this fragment's own <style> styles \.ql-caption, \.btn-solid/.test(oa.integrationNotes || '')
+     && JSON.stringify(oa.collisions) === '["ql-caption","btn-solid"]'
+     && JSON.stringify(r.result.classCollisions) === '{"a":["ql-caption","btn-solid"]}',
+     'clash: a collision is named in the option\'s engineer note, its collisions field and the run\'s classCollisions (the ql-caption RED)')
   ok(!/CLASS COLLISION|CLASS CLASH/.test(ob.integrationNotes || '') && Array.isArray(ob.collisions) && ob.collisions.length === 0
      && !('b' in (r.result.classCollisions || {})),
      'clash: an option with no collision gets no note and an empty list (accepts-good)')
-  ok(oa.status === 'verified' && !/sb-label/.test(oa.caution || '') && !('_caution' in (r.choiceOf('a') || {})),
+  ok(oa.status === 'verified' && !/ql-caption/.test(oa.caution || '') && !('_caution' in (r.choiceOf('a') || {})),
      'clash: a collision is an engineer finding, not a user caution (a clean option stays verified)')
   const un = await runSO(base, { verify: { a: cleanV, b: cleanV }, measure: { a: withClash([], false, 'cannot read the sitewide stylesheet'), b: { ...okRows(60, 60, 14, 0), clashOk: undefined, collisions: undefined } } })
   const ua = optOf(un, 'a'), ub = optOf(un, 'b')

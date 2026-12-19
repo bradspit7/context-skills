@@ -177,7 +177,7 @@ MUTANTS = [
      ["project values: no in_article"]),
     ("the callback selector defaults to the main fixture's",
      "const CALLBACK_SELECTOR = String(a.callbackSelector || CTA.callback_selector || '')",
-     "const CALLBACK_SELECTOR = String(a.callbackSelector || 'a[href$=\"#request-appointment\"]')",
+     "const CALLBACK_SELECTOR = String(a.callbackSelector || 'a[href$=\"#request-info\"]')",
      [LEAK, "project values: the callback selector"]),
     ("the callback's name is the main fixture's",
      "const CB_NAME = (typeof CTA.callback_name === 'string' && CTA.callback_name.trim()) || 'callback'",

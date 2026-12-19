@@ -1,0 +1,8 @@
+/* A synthetic sitewide sheet for the ql-caption fixture: it styles .ql-caption sitewide (the incident) and no
+   .ql-caption-* class, plus unrelated rules so the sheet is a real sheet. */
+body{margin:0;font-family:sans-serif}
+.ql-caption{font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.sb-row--highlight .ql-caption{color:#333}
+@media (max-width:720px){.ql-caption{display:block}}
+.btn-solid{padding:10px 18px}
+.section.light{background:#fff}

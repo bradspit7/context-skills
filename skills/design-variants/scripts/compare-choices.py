@@ -263,7 +263,7 @@ manifest (a trailing slash is ignored; /book and /book.html are separate declara
     "docroot": "site", "sandbox_dir": "sandbox",
     "required_strings": {
       "/book": {
-        "text": {"Phone": "555-0100", "Price": "$250", "Terms": "Cancel anytime"},
+        "text": {"Phone": "555-0100", "Price": "$12.34", "Terms": "Cancel anytime"},
         "form_names": {"Booking form": "consultation"},
         "field_names": {"Email address": "email", "Message": "message", "Form marker": "form-name"}
       }

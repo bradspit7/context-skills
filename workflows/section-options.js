@@ -518,7 +518,7 @@ ${USER_TASK ? `- User's task: ${USER_TASK}\n` : ''}${AUDIENCE_STATE ? `- Audienc
 // from the project root so it reads that project's site-tools.json.
 const toolCmd = (name) => `python "$HOME/.claude/site-tools/${name}"`
 const measureCmd = (key, shots) => `${toolCmd('section-options-measure.py')} "${OPTS_DIR}/opt-${key}.html" --key ${key}${IN_ARTICLE ? ' --in-article' : ''}${PORT_WRAP ? ` --port-wrap ${PORT_WRAP}` : ''}${REFERENCE ? ` --reference "${REFERENCE}"` : ''}${LOCKED_ON && REPLACE_ID ? ` --locked-id "${REPLACE_ID}"` : ''}${LOCKED_ON && !REPLACE_ID ? ` --locked-text-file "${REPLACE_TEXT_FILE}"${REPLACE_TEXT_DIGEST ? ` --locked-text-digest ${REPLACE_TEXT_DIGEST}` : ''}` : ''}${LOCKED_ON && LOCK_WORDS ? ' --lock-words' : ''}${!REFERENCE && CSS_OVERRIDE ? ` --css "${CSS_OVERRIDE.join(',')}"` : ''}${CALLBACK_SELECTOR ? ` --callback-selector '${CALLBACK_SELECTOR}'` : ''}${shots ? ' --shots' : ''}`
-// Portsim: one run's option C used class="sb-label", which the site's sitewide styles.css styles, and only the
+// Portsim: one run's option C used class="ql-caption", which the site's sitewide styles.css styles, and only the
 // theme reviewer noticed at port. The class-clash report needs only the fragment, so the Measure relay runs it too.
 const clashCmd = (key) => `${toolCmd('section-options-portsim.py')} "${OPTS_DIR}/opt-${key}.html" --clash-only`
 const hardenCmd = (key) => `${toolCmd('harden-fragment-css.py')} "${OPTS_DIR}/opt-${key}.html" --scope opt-${key} --prefix "${IA_PREFIX}"`
@@ -1170,7 +1170,7 @@ function checkFindings(s, wild, owner, notes) {
 }
 
 // Portsim: the class-clash report the Measure relay brings back. A collision (a class the fragment's
-// own <style> styles that a sitewide stylesheet also styles, one run's sb-label case) is named in the engineer note
+// own <style> styles that a sitewide stylesheet also styles, one run's ql-caption case) is named in the engineer note
 // and in the run's summary (options[].collisions, classCollisions, a log line). A check that did not run is said
 // out loud and returns null, never [] ("no collisions").
 function clashFindings(b) {
@@ -1181,7 +1181,7 @@ function clashFindings(b) {
   }
   const c = m.collisions.filter((x) => typeof x === 'string' && x)
   if (!c.length) return { collisions: [], notes: [] }
-  return { collisions: c, notes: [`CLASS COLLISION: this fragment's own <style> styles ${c.map((x) => '.' + x).join(', ')}, which a sitewide stylesheet (${SITEWIDE_CSS.join(' or ') || "the project's css_links"}) also styles, so the option inherits those sitewide rules for every property it does not set. Rename it to a class of its own at port (one run's .sb-label became .sb-label-card) or confirm the sitewide rules are wanted; ${clashCmd(b.opt.key)} --human lists the selectors.`] }
+  return { collisions: c, notes: [`CLASS COLLISION: this fragment's own <style> styles ${c.map((x) => '.' + x).join(', ')}, which a sitewide stylesheet (${SITEWIDE_CSS.join(' or ') || "the project's css_links"}) also styles, so the option inherits those sitewide rules for every property it does not set. Rename it to a class of its own at port (one run's .ql-caption became .ql-caption-card) or confirm the sitewide rules are wanted; ${clashCmd(b.opt.key)} --human lists the selectors.`] }
 }
 
 for (const b of ok) {

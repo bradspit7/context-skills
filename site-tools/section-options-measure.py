@@ -466,7 +466,7 @@ SHOWN_JS = r"""  const shown = (el) => {
 """
 
 # Which of the visible callback-selector links is Request a Callback (2026-10-18, #415(e)). One site's service
-# pages put a Verify button FIRST with the SAME href (/contact.html#request-appointment), so "the highest visible
+# pages put a Verify button FIRST with the SAME href (/contact.html#request-info), so "the highest visible
 # match" was the Verify button: every "Request a Callback N px" of one run was Verify's (657 against the real 727
 # on option A). No selector separates the two; the words the visitor reads do. pickCallback(links), links being the
 # VISIBLE matches as {y, text}:
@@ -1261,7 +1261,7 @@ def _fx(key, body, style=""):
     return "<style>%s</style>\n<section class=\"opt-%s\">%s</section>" % (style, key, body)
 
 
-CB = '<a href="/contact.html#request-appointment">Request a Callback</a>'
+CB = '<a href="/contact.html#request-info">Request a Callback</a>'
 CALL = '<a href="tel:555-555-0100">Call 555-555-0100</a>'  # an invented number
 
 
@@ -1296,9 +1296,9 @@ def selftest():
     docroot = tempfile.mkdtemp(prefix="so-measure-root-")
     spacer = '<div style="height:700px">spacer above the section</div>'  # absolute y != section-relative y
     # The hidden duplicates carry the callback's words, so the word rule cannot hide a scan that counts them.
-    hidden_top = ('<a href="/contact.html#request-appointment" style="display:none">Request a Callback (hidden)</a>'
-                  '<a href="/contact.html#request-appointment" style="visibility:hidden">Request a Callback (hidden 2)</a>'
-                  '<span style="opacity:0"><a href="/contact.html#request-appointment">Request a Callback (faded)</a></span>')
+    hidden_top = ('<a href="/contact.html#request-info" style="display:none">Request a Callback (hidden)</a>'
+                  '<a href="/contact.html#request-info" style="visibility:hidden">Request a Callback (hidden 2)</a>'
+                  '<span style="opacity:0"><a href="/contact.html#request-info">Request a Callback (faded)</a></span>')
     far = spacer + _fx("t", hidden_top + "<p>Top answer.</p>" + '<div style="height:1500px"></div>' + CB + " " + CALL)
     near = spacer + _fx("t", "<p>Top answer.</p>" + CB + " " + CALL)
     missing = _fx("t", "<p>Call us.</p>" + CALL)
@@ -1357,7 +1357,7 @@ def selftest():
           r.get("shots"))
 
     # ---- 2026-10-18 (#415(e)): Request a Callback by its words, beside the Verify button ----
-    A = '<a href="/contact.html#request-appointment"%s>%s</a>'
+    A = '<a href="/contact.html#request-info"%s>%s</a>'
     gap = '<div style="height:70px"></div>'
 
     def cb_row(body):
@@ -1795,7 +1795,7 @@ def fixture_site(docroot):
                                                                  "div.article-body.prose-content"]},
                 port_wraps={"fullspan": {"host": "rail-grid-wrap", "add": "fullspan-wrap", "main": "rail-grid-main",
                                         "sheet": "redesign.css", "outer": ["section.section.light"]}},
-                cta={"callback_selector": 'a[href$="#request-appointment"]'})
+                cta={"callback_selector": 'a[href$="#request-info"]'})
 
 
 def main(argv):

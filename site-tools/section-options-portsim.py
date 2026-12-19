@@ -10,8 +10,8 @@ block is refused (exit 2); no other project's markup is assumed. The examples be
 
 Why (portsim): every section-options port re-built this by hand. One run used an uncommitted scratch
 portsim.py, and another port described the same hand-built step. Separately, one run's option C used
-class="sb-label", a class public/styles.css already styles sitewide; no workflow check caught it (the theme
-reviewer did at port, and it was renamed sb-label-card).
+class="ql-caption", a class public/styles.css already styles sitewide; no workflow check caught it (the theme
+reviewer did at port, and it was renamed ql-caption-card).
 
 PORT MECHANICS (arguments, because they vary per port; read off a real port):
   --reference PAGE      the UNPORTED page, as a file: a docroot page, a sandbox copy such as
@@ -44,7 +44,7 @@ MEASUREMENTS, per width (default 390x844, 1024x900, 1280x900), for each composed
   h2s          every <h2> in --main (default main): id, text, y (px from the PAGE top), screens (y / viewport
                height), inSection, visible
   callback     the Request a Callback link among the VISIBLE matches of --callback-selector (default
-               a[href$="#request-appointment"]) inside the option's section (on the reference: inside the elements
+               a[href$="#request-info"]) inside the option's section (on the reference: inside the elements
                the port replaces or removes), picked by its words (section-options-measure.py's CALLBACK_JS: a
                service page's Verify button comes first with the same href), with `rule` and `links` (every visible
                match by its words, y and px into the section)
@@ -68,9 +68,9 @@ CLASS CLASH (no browser; --clash-only runs only this): every class token in the 
 the project's sitewide stylesheets (its css_links, read from the docroot; for example styles.css and redesign.css) also
 styles, in two lists. `collisions` = classes the fragment's OWN
 <style> styles AND a sitewide stylesheet styles too: the fragment thinks it owns the class but inherits the sitewide
-rules for every property it does not override (the sb-label case). `reused` = classes the markup uses that only the
-sitewide CSS styles: a sitewide component used on purpose (informational). Whole class tokens only (.sb-label never
-matches .sb-label-fig), and a class anywhere in a selector counts (compound, descendant, :is()/:not()). Selectors are
+rules for every property it does not override (the ql-caption case). `reused` = classes the markup uses that only the
+sitewide CSS styles: a sitewide component used on purpose (informational). Whole class tokens only (.ql-caption never
+matches .ql-caption-fig), and a class anywhere in a selector counts (compound, descendant, :is()/:not()). Selectors are
 read by a CSS scanner, not a regex over the file: comments, strings and attribute selectors never yield a class,
 @media/@supports/@container/@layer are entered, @keyframes/@font-face are skipped, declaration blocks are never read
 as selectors. A sitewide stylesheet that cannot be read, or that yields no class at all, is exit 2: an empty

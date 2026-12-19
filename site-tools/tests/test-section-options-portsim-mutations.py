@@ -3,14 +3,14 @@
 
 Ported from one website project's scripts/test-section-options-portsim-mutations.py. Its two incident cases read
 that site's real option C and public/styles.css; here they read a synthetic fixture with the same class shape
-(tests/fixtures/sb-label/), since a central battery holds no project's files. The site values the cases need (port
+(tests/fixtures/ql-caption/), since a central battery holds no project's files. The site values the cases need (port
 wrap, reveal states, callback selector) come from a fixture Site, never from a project's config.
 
 Why (portsim): the port simulation (drop an option fragment into the real page the way a port would and
-measure it) and its class-clash report (one run's option C used class="sb-label", which public/styles.css styles
+measure it) and its class-clash report (one run's option C used class="ql-caption", which public/styles.css styles
 sitewide; nothing in the workflow caught it). The cases below cover:
 
-  class clash, pure: the incident file names sb-label as a collision and no sb-label-* class the sitewide CSS
+  class clash, pure: the incident file names ql-caption as a collision and no ql-caption-* class the sitewide CSS
   does not style; a sitewide class the fragment only USES is `reused`, never a collision; one it also restyles is
   a collision; whole class tokens only, in both directions; a class in a compound, descendant, :is() or @media
   selector counts; a class inside a CSS comment, a string or an attribute selector, or inside an HTML comment or
@@ -20,7 +20,7 @@ sitewide; nothing in the workflow caught it). The cases below cover:
   a selector that matches nothing and a missing scope class are exit 2
 
 Each mutant re-introduces one way the tool could lie, and only the cases named for it may FAIL:
-  - the whole-token boundary dropped (a grep for ".sb-label" also matches ".sb-label-fig")
+  - the whole-token boundary dropped (a grep for ".ql-caption" also matches ".ql-caption-fig")
   - reused merged into collisions
   - CSS comments read as selectors
   - selectors tokenised by a naive regex (attribute values and strings yield classes)
@@ -63,12 +63,12 @@ sys.path.insert(0, SITE_DIR)
 import sitetools  # noqa: E402
 TARGET = "section-options-portsim.py"
 COPY = (TARGET, "section-options-measure.py", "sitebrowser.py", "harden-fragment-css.py", "sitetools.py", "roster.json")
-FIXTURE = os.path.join(HERE, "fixtures", "sb-label")
+FIXTURE = os.path.join(HERE, "fixtures", "ql-caption")
 INCIDENT = os.path.join(FIXTURE, "opt-c.html")
 # The fixture project's values: one real site's markup shape (a realistic port wrap and reveal states), no project's facts.
 PORT_WRAPS = {"fullspan": {"host": "wrap", "add": "fullspan-wrap", "main": "col", "sheet": "redesign.css"}}
 REVEAL = [[".reveal", "revealed"], [".u-reveal", "is-in"]]
-CTA = {"callback_selector": 'a[href$="#request-appointment"]'}
+CTA = {"callback_selector": 'a[href$="#request-info"]'}
 
 
 def load(path):
@@ -116,14 +116,14 @@ def run_cases(tool_path):
     sitewide = T.read_sitewide(FIXTURE, ["styles.css"])
     with open(INCIDENT, encoding="utf-8") as fh:
         c = T.class_clash(fh.read(), sitewide)
-    check("incident: opt-c names sb-label as a collision (its <style> styles it, the sitewide styles.css styles .sb-label)",
-          "sb-label" in c["collisions"], c["collisions"])
+    check("incident: opt-c names ql-caption as a collision (its <style> styles it, the sitewide styles.css styles .ql-caption)",
+          "ql-caption" in c["collisions"], c["collisions"])
     with open(INCIDENT, encoding="utf-8") as fh:
         markup, _css = T.fragment_parts(fh.read())
-    wrong = [k for k in markup if k.startswith("sb-label-") and (k in c["collisions"] + c["reused"])
+    wrong = [k for k in markup if k.startswith("ql-caption-") and (k in c["collisions"] + c["reused"])
              != any(boundary_oracle(k, css) for _n, css in sitewide)]
-    check("incident: no sb-label-* class is reported unless the sitewide CSS really styles it (independent oracle)",
-          not wrong and any(k.startswith("sb-label-") for k in markup), wrong)
+    check("incident: no ql-caption-* class is reported unless the sitewide CSS really styles it (independent oracle)",
+          not wrong and any(k.startswith("ql-caption-") for k in markup), wrong)
 
     # 2. the two lists
     r = clash('<span class="shared">x</span><b class="own">y</b>', ".opt-t .own{color:red}", ".shared{color:red}")
@@ -137,19 +137,19 @@ def run_cases(tool_path):
           (r["collisions"], r["reused"]))
 
     # 3. whole tokens, both directions
-    r = clash('<figure class="sb-label-fig">x</figure>', ".opt-t .sb-label-fig{margin:0}", ".sb-label{font-size:13px}")
-    check("token boundary: sitewide .sb-label does not make sb-label-fig a collision or reused",
+    r = clash('<figure class="ql-caption-fig">x</figure>', ".opt-t .ql-caption-fig{margin:0}", ".ql-caption{font-size:13px}")
+    check("token boundary: sitewide .ql-caption does not make ql-caption-fig a collision or reused",
           r["collisions"] == [] and r["reused"] == [], (r["collisions"], r["reused"]))
-    r = clash('<div class="sb-label">x</div>', ".opt-t .sb-label{margin:0}", ".sb-label-fig{font-size:13px}")
-    check("token boundary: sitewide .sb-label-fig does not make sb-label a collision or reused",
+    r = clash('<div class="ql-caption">x</div>', ".opt-t .ql-caption{margin:0}", ".ql-caption-fig{font-size:13px}")
+    check("token boundary: sitewide .ql-caption-fig does not make ql-caption a collision or reused",
           r["collisions"] == [] and r["reused"] == [], (r["collisions"], r["reused"]))
-    for label, site in (("a compound selector", ".x.sb-label{color:red}"),
-                        ("a descendant selector", ".sb-row--highlight .sb-label{color:red}"),
-                        ("an :is() list", ":is(.a,.sb-label)>span{color:red}"),
-                        ("an @media block", "@media (max-width:720px){.sb-label{grid-column:1/-1}}"),
+    for label, site in (("a compound selector", ".x.ql-caption{color:red}"),
+                        ("a descendant selector", ".sb-row--highlight .ql-caption{color:red}"),
+                        ("an :is() list", ":is(.a,.ql-caption)>span{color:red}"),
+                        ("an @media block", "@media (max-width:720px){.ql-caption{grid-column:1/-1}}"),
                         ("an escaped class", ".sb\\-label{color:red}")):
-        r = clash('<div class="sb-label">x</div>', ".opt-t .sb-label{margin:0}", site)
-        check("token counts: sitewide .sb-label inside %s is a collision" % label, r["collisions"] == ["sb-label"], r["collisions"])
+        r = clash('<div class="ql-caption">x</div>', ".opt-t .ql-caption{margin:0}", site)
+        check("token counts: sitewide .ql-caption inside %s is a collision" % label, r["collisions"] == ["ql-caption"], r["collisions"])
 
     # 4. not a token
     r = clash('<i class="ghost">x</i>', ".opt-t .ghost{margin:0}", "/* .ghost{color:red} */ .real{color:red}")
@@ -182,11 +182,11 @@ def run_cases(tool_path):
     dupdir = tempfile.mkdtemp(prefix="portsim-dup-")
     try:
         paths = []
-        for sub, style in (("one", ".opt-c .sb-label{color:red}"), ("two", "")):
+        for sub, style in (("one", ".opt-c .ql-caption{color:red}"), ("two", "")):
             os.makedirs(os.path.join(dupdir, sub))
             p = os.path.join(dupdir, sub, "opt-c.html")
             with open(p, "w", encoding="utf-8") as fh:
-                fh.write(frag('<section class="opt-c"><p class="sb-label">x</p></section>', style))
+                fh.write(frag('<section class="opt-c"><p class="ql-caption">x</p></section>', style))
             paths.append(p)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
@@ -229,13 +229,13 @@ def run_cases(tool_path):
                '.wrap{display:grid;grid-template-columns:60px 200px 80px;column-gap:0}.col{grid-column:2;min-width:0}.card{grid-column:3}</style>'
                '</head><body>'
                '<main><div class="wrap"><div class="col"><h2 id="old">Old heading</h2><p>one two three four five</p></div>'
-               '<aside class="card"><p>Card words here</p><a href="/contact.html#request-appointment">Request a Callback</a></aside></div>'
+               '<aside class="card"><p>Card words here</p><a href="/contact.html#request-info">Request a Callback</a></aside></div>'
                '<h2 id="later">Later</h2><p>a b c d e f g h i j</p><p>k l m n o p q r s t</p><h3>Break</h3><p>u v w</p>'
                '</main></body></html>')
         fragment = ('<style>.opt-t .own{color:#123}</style><section class="opt-t"><h2 id="new-t">New heading</h2>'
                     '<p class="own">alpha beta gamma</p><p>delta epsilon</p><span id="later">dup</span> '
-                    '<a href="/contact.html#request-appointment">Verify</a> '
-                    '<span class="u-reveal"><a href="/contact.html#request-appointment">Request a Callback</a></span> '
+                    '<a href="/contact.html#request-info">Verify</a> '
+                    '<span class="u-reveal"><a href="/contact.html#request-info">Request a Callback</a></span> '
                     '<a href="tel:5555550100">Call</a></section>')
         rc, res = T.simulate([("t", fragment)], ref, [".col > *"], fixture_site(docroot), [".card"], [(".wrap", "fullspan-wrap")],
                              targets=[("card", ".card"), ("wrapped", ".wrap.fullspan-wrap"), ("old-h2", "#old")],
@@ -313,10 +313,10 @@ def run_cases(tool_path):
 # ---------------------------------------------------------------- the mutants
 
 MUTANTS = [
-    ("the whole-token boundary dropped (a grep for .sb-label also matches .sb-label-fig)",
+    ("the whole-token boundary dropped (a grep for .ql-caption also matches .ql-caption-fig)",
      b"    return cls in index\n",
      b"    return any(k == cls or k.startswith(cls) for k in index)\n",
-     ["token boundary: sitewide .sb-label-fig"]),
+     ["token boundary: sitewide .ql-caption-fig"]),
     ("reused merged into collisions",
      b"        (collisions if mine else reused).append(cls)\n",
      b"        collisions.append(cls)\n",
@@ -328,7 +328,7 @@ MUTANTS = [
     ("selectors tokenised by a naive regex (attribute values and strings yield classes)",
      b"    out, i, n = [], 0, len(sel)\n    while i < n:\n        c = sel[i]\n        if c in \"\\\"'\":\n",
      b"    return re.findall(r\"\\.(-?[_a-zA-Z][\\w-]*)\", sel)\n    out, i, n = [], 0, len(sel)\n    while i < n:\n        c = sel[i]\n        if c in \"\\\"'\":\n",
-     ["not a token: a class inside an attribute selector", "token counts: sitewide .sb-label inside an escaped class"]),
+     ["not a token: a class inside an attribute selector", "token counts: sitewide .ql-caption inside an escaped class"]),
     ("a brace inside a CSS string ends the rule early",
      b"        if c in \"\\\"'\":\n            i = _skip_string(css, i)\n            continue\n        if c == \"{\":\n",
      b"        if c == \"{\":\n",

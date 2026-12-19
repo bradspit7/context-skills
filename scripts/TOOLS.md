@@ -20,7 +20,7 @@ Configuration in one place (most of these also have a per-run flag; `CLAUDE_TIER
 | `UPGRADE_LEDGER_REPO` | upgrade-ledger | the central tooling repo holding the ledger | `~/projects/central-tooling` |
 | `UPGRADE_LEDGER_PROJECTS_PARENT` | upgrade-ledger | the folder whose child folders are your projects | the central repo's parent |
 | `SESSION_TITLE_HOSTS` | session-title-prefix | `hostname=TAG` pairs, comma-separated | built-in aliases only |
-| `CLAUDE_TIER_JOBS` | machine_load | this machine's suite concurrency | 4 with 24 GB of RAM or more, else 1 |
+| `CLAUDE_TIER_JOBS` | machine_load | this machine's suite concurrency | 8 with 24 GB of RAM or more and 16 or more logical CPUs, 4 with that RAM and fewer, else 1 |
 | `CLAUDE_HEADROOM_SETTINGS` | machine_load | the memory-floor file | `~/.claude/machine-headroom.json` |
 
 ---

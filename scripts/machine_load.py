@@ -30,7 +30,8 @@ Defaults: commit headroom 6 GB (a 16 GB laptop's measured margin: a live session
 so 6 GB is two or three more sessions), available physical memory 4 GB (the threshold a conductor held new work at on
 a 32 GB desktop, 2026-11-12). Set each machine's own numbers in that file rather than editing these defaults.
 CLAUDE_TIER_JOBS likewise sets `tier-jobs` (the default suite concurrency) for a machine the RAM rule misjudges:
-without it, a machine with at least TIER_JOBS_BIG_RAM_GB (24) GB of RAM gets 4, any other 1. A file that cannot be
+without it, a machine with at least TIER_JOBS_BIG_RAM_GB (24) GB of RAM gets 8 when it also has at least
+TIER_JOBS_HUGE_CPUS (16) logical CPUs, else 4, and any other machine 1. A file that cannot be
 used is said, and the defaults apply: a broken setting never switches the check off. A floor must be a FINITE number:
 json.loads accepts NaN, and a NaN floor made every comparison false, so 1.2 GB of headroom read as room (Codex
 20261113-004125-b88be0 point 2).
@@ -169,6 +170,8 @@ DEFAULT_FLOORS = {"commit_floor_gb": 6.0, "available_floor_gb": 4.0}
 TIER_JOBS_ENV = "CLAUDE_TIER_JOBS"          # a whole number >= 1: this machine's suite concurrency, set explicitly
 TIER_JOBS_BIG_RAM_GB = 24                   # without it: at least this much RAM runs TIER_JOBS_BIG suites at once
 TIER_JOBS_BIG, TIER_JOBS_SMALL = 4, 1
+TIER_JOBS_HUGE, TIER_JOBS_HUGE_CPUS = 8, 16  # at least that RAM AND this many logical CPUs: 8
+CPU_FAKE_ENV = "CLAUDE_CPU_COUNT_FAKE"      # tests: a logical CPU count to use instead of os.cpu_count()
 FAKE_ENV = "CLAUDE_HEADROOM_FAKE"
 SETTINGS_ENV = "CLAUDE_HEADROOM_SETTINGS"
 TIERS_ENV = "CLAUDE_TEST_TIERS_DIR"
@@ -277,14 +280,25 @@ def read_headroom(env=None):
 
 def tier_jobs(env=None):
     """This machine's default suite concurrency: CLAUDE_TIER_JOBS when it is a whole number >= 1, else
-    TIER_JOBS_BIG on a machine with at least TIER_JOBS_BIG_RAM_GB of RAM and TIER_JOBS_SMALL otherwise (an
-    unreadable reading counts as small)."""
+    TIER_JOBS_HUGE on a machine with at least TIER_JOBS_BIG_RAM_GB of RAM and TIER_JOBS_HUGE_CPUS logical CPUs,
+    TIER_JOBS_BIG with that RAM and fewer or unknown CPUs, and TIER_JOBS_SMALL otherwise (an unreadable memory
+    reading counts as small)."""
     env = os.environ if env is None else env
     raw = (env.get(TIER_JOBS_ENV) or "").strip()
     if raw.isascii() and raw.isdigit() and int(raw) >= 1:
         return int(raw)
     reading = read_headroom(env)
-    return TIER_JOBS_BIG if reading["ok"] and reading["total_gb"] >= TIER_JOBS_BIG_RAM_GB else TIER_JOBS_SMALL
+    if not (reading["ok"] and reading["total_gb"] >= TIER_JOBS_BIG_RAM_GB):
+        return TIER_JOBS_SMALL
+    fake = env.get(CPU_FAKE_ENV)
+    if fake is not None:
+        f = fake.strip()
+        # Six digits at most: int() refuses a digit string past 4,300 digits, and the CLI read that as a usage error.
+        cpus = int(f) if (f.isascii() and f.isdigit() and len(f) <= 6 and int(f) >= 1) else None
+    else:
+        c = os.cpu_count()
+        cpus = c if (isinstance(c, int) and c >= 1) else None
+    return TIER_JOBS_HUGE if (cpus is not None and cpus >= TIER_JOBS_HUGE_CPUS) else TIER_JOBS_BIG
 
 
 def settings_path(env=None):

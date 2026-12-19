@@ -1,0 +1,17 @@
+{
+  "_comment": "Copy to sites.json beside install.py (or point --sites / WEBSITE_SITES_FILE at it). Each key under sites is a website checkout's folder name under --projects-root. skills: the project skills in its .claude/skills/ that get a Codex wrapper (it must list exactly the skills the checkout has). hooks: edit, standard or full (see install.py, HOOK_SET_NAMES); it must match the hooks the checkout's .claude/settings.json registers. A site with no skills gets an instruction pointer (AGENTS.md) only. descriptions: one line per skill, shown to Codex.",
+  "sites": {
+    "example-site": {"skills": ["local-page", "parity-guard", "seo-pulse", "ship-check", "tracker-refresh"], "hooks": "full"},
+    "example-shop": {"skills": ["progress-report", "parity-guard", "ship-check"], "hooks": "standard"},
+    "example-blog": {"skills": ["progress-report", "ship-check"], "hooks": "edit"},
+    "example-landing": {"skills": [], "hooks": "edit"}
+  },
+  "descriptions": {
+    "ship-check": "Run the project-specific mechanical checks, independent reviews and rendered preview before shipping or committing website work.",
+    "progress-report": "Build the twice-monthly progress report for the site's client with published work and Google Search Console comparisons.",
+    "parity-guard": "Check repeated facts and inline snippets for drift across pages. Use when changing a shared claim or discovering conflicting copies.",
+    "local-page": "Plan and build a conversion-focused local service page with the required source checks and regulated-claims review.",
+    "seo-pulse": "Measure site outcomes, Search Console traffic, form requests and mailbox outcomes for the monthly or post-deploy report.",
+    "tracker-refresh": "Refresh the affected tracker pages and their links, dates, sitemap and cache after a confirmed policy change."
+  }
+}

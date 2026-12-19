@@ -127,7 +127,7 @@ Have a second model check a plan before the user sees it. Say what is not done y
 there is a genuine sequencing dependency or the user says to pause. No invented "Phase 1 now, Phase 2
 later" or "next session" framing.
 
-**Why.** Stated preference: "There is no 'later'": the user pays for a large plan, has the room, and
+**Why.** Stated preference: "There is no 'later'": budget and context room are not the constraint, and
 wants completeness, not artificial pacing. Context-window and token worries are not a reason to stop
 before the work is done.
 
@@ -172,8 +172,8 @@ reasoning well about fit.
 measure their real habits and show the numbers.
 
 **Why.** Asked for a time rule to choose a short or full session briefing, Claude proposed 24 hours
-without checking. The user asked whether it would ever fire. Measured, it would have fired for 3 of 52
-arrivals in a month. The user picked 8 hours from the measured table.
+without checking. The user asked whether it would ever fire. Measured, it would almost never have
+fired. The user picked a much shorter cutoff from the measured table.
 
 **How to apply.** Session transcripts under `~/.claude/projects/` hold every command with its time,
 and `git log -- HANDOFF.md` holds every wrap from every machine. Count how often the rule would have
@@ -369,7 +369,7 @@ before any fleet.
 run) dispatched 396 agents, burned about 9M subagent tokens and hit the plan's session limit; 329
 agents died. The user called it way overkill. A design review's findings multiply into verifiers (57
 findings x 3 votes = 171 verify agents), and the 20 confirmed findings were mostly reproducible by
-direct inspection in a few commands. The user later said they no longer run agent sweeps at all.
+direct inspection in a few commands. Fleets later fell out of use altogether.
 
 **How to apply.** Expected count = lenses + findings x votes + critic; anything near 50 needs the
 user's yes. An upgrade whose only benefit is to a fleet stays open at low priority and is not picked
@@ -515,7 +515,7 @@ this user chose: `<device><role> <M/D> <h:mm><am|pm> <task>`.
 **Why.** The user finds a session by reading the sidebar, where project headings and session rows look
 almost alike, and nine rows in one project were once all titled the same (the app names a session
 from its first message). No theme can restyle the sidebar, so a row's name is the one thing a session
-can change. The role letter came later: on a phone the sidebar shows no nesting, so the user could not
+can change. The role letter came later: on a mobile client the sidebar shows no nesting, so the user could not
 tell their own sessions from started ones.
 
 **How to apply.** Let the tooling write titles, not the user: the start skills set the `m` form, the

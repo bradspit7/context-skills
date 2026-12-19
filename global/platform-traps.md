@@ -65,7 +65,7 @@ already sees the trimmed value.
 - **Edit, the harmful case:** an `old_string` ending in a space is matched and consumed, but the
   trailing space of `new_string` is dropped, so the replacement joins the next word. `alpha. ` →
   `ALPHA. ` on `alpha. beta gamma` wrote `ALPHA.beta gamma`, and the tool reported success; a website
-  shipped `Life.Don't` this way.
+  shipped two words run together this way.
 - **Write:** `one two \nthree \n` written to a `.txt` file arrived as `one two\nthree\n`, so a fixture
   that needs trailing whitespace can make its test vacuous.
 - **`\uXXXX` escapes:** an Edit whose `new_string` held `"\u2018\u2019"` inside a Python string
@@ -627,11 +627,11 @@ list argv is safe (no shell, no MSYS mangling).
 ### Memory headroom on a machine running many sessions
 
 **What happens.** Each live Claude Code session costs roughly 1.5 to 2 GB of commit charge, busy or
-idle, with its own MCP server processes. On a 16 GB laptop (commit limit about 40 GB), about nine
+idle, with its own MCP server processes. On a 16 GB machine (commit limit about 40 GB), about nine
 sessions and one test tier sat at 89% committed; with four test tiers overlapping (some driving
 headless browsers) the laptop blue-screened in the Windows graphics memory manager, and a second
 identical crash came with only one tier running, so the cause was never isolated from the graphics
-driver or a preview Windows build. On a 32 GB desktop, about 80 `claude` processes across several
+driver or an OS build. On a 32 GB machine, about 80 `claude` processes across several
 projects held 40 GB; the pagefile grew the commit limit from about 60 to about 104 GB while commit
 headroom fell to 1.2 GB and free physical memory to 0.9 GB. Sessions kept alive by Remote Control
 count too: the app keeps a session's process alive while Remote Control serves it, so idle sessions
@@ -643,7 +643,9 @@ sessions, `list_sessions` (`isRunning`, `remoteControlActive`, `lastActivityAt`)
 **Fix.** Make it mechanical: a machine-wide lock so test tiers run one at a time (a waiting tier names
 whose tier it waits for), and a refusal to start a new session or a landing while commit headroom or
 available physical memory is under a per-machine floor (defaults here: 6 GB commit, 4 GB available;
-one 16 GB laptop measured fine at a 2 GB available floor, and nothing below 2 GB was measured). Keep
+one 16 GB machine measured fine at a 2 GB available floor, and nothing below 2 GB was measured, so
+never propose a lower floor without a new measurement, and go under the floor only on the user's
+word). Keep
 the floors in a per-machine file outside every repo, so a rebuilt machine needs it written again. A
 failed reading is reported and never blocks; then read the numbers yourself before starting more.
 When the floor blocks work, offer to archive idle sessions by name, never to turn off the user's
@@ -675,7 +677,7 @@ setting is the user's to change (Settings → System → Display → Graphics).
 laptop: programs' own memory was 6.4 of 13.3 GB in use; kernel pools held 2.9 GB, about 1.0 GB of it
 leftover access tokens (pool tag `Toke`), which Fast Startup carried from one boot to the next. The
 token pile was a Windows bug (Microsoft Terminal issue 20781: a git-bash launch of its own tools left
-one kernel token behind when window focus changed), gone as of Windows build 26300.10248.
+one kernel token behind when window focus changed), gone in a later Windows build.
 `PrivateMemorySize64` counts paged-out commit (it summed to 19 GB on a 16 GB machine).
 
 **Detect.** Compare total memory in use with the sum of programs' private working sets; a large gap

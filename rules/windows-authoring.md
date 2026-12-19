@@ -147,7 +147,7 @@ PS 5.1 behaviour below was file-proven on two machines (PS 5.1.26100 and 5.1.261
   `|| fallback` after it is dead code. Capture and test the output (`${VAR:-fallback}`;
   `out.strip() or "never committed"`); for a hard existence check use
   `git ls-files --error-unmatch <path>` or pipe through `grep -q .`
-  (this repo's `analyze-context/scripts/currency-check.sh` was fixed this way). The same empty-output
+  (this repo's `skills/analyze-context/scripts/currency-check.sh` was fixed this way). The same empty-output
   shape hides in a hash: `git show "ref:path" | sha256sum` on an absent path prints the digest of
   empty input, so confirm the blob exists before trusting the hash.
 - **`git show --name-only` prints the commit message, then the paths**, so grepping it for a

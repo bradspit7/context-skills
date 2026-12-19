@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "auto_cap_percent": 70,
+  "settle_seconds": {"commit": 60, "plan": 120},
+  "expire_hours": 24,
+  "max_attempts": 3,
+  "defaults": {
+    "commit": true, "plan": true, "min_churn": 40,
+    "high_impact_globs": ["**/*guard*", "**/*hook*", "**/*budget*", "**/*land*", "**/config.py"],
+    "skip_globs": ["**/*.md", "**/*.lock", "**/package-lock.json", "**/*.min.js", "**/*.svg", "**/*.png", "**/*.jpg"],
+    "never_send_globs": ["**/.env", "**/.env.*", "**/*.env", "**/*credential*", "**/*secret*", "**/*.pem",
+                         "**/*.key", "**/config_local.py", "**/memory/**"],
+    "never_send_patterns": ["codex:\\s*never-send", "-----BEGIN [A-Z ]*PRIVATE KEY-----", "\\bsk-[A-Za-z0-9_-]{20,}",
+                            "\\bAKIA[0-9A-Z]{16}\\b",
+                            "(?i)\\b(password|passwd|api[_-]?key|client[_-]?secret)['\"]?\\s*[:=]\\s*['\"][^'\"\\s]{6,}",
+                            "(?i)\\b(password|passwd|api[_-]?key|client[_-]?secret)['\"]?\\s*[:=]\\s*(?=[^\\s'\"]*\\d)[^\\s'\"()\\[\\]{}<>,;.]{6,}(?![^\\s,;'\"}\\]])",
+                            "\\b[rs]k_live_[0-9A-Za-z]{10,}", "\\bgh[pousr]_[A-Za-z0-9]{30,}",
+                            "\\bxox[abposr]-[A-Za-z0-9-]{10,}", "\\bAIza[0-9A-Za-z_-]{30,}"],
+    "isolate_cwd": false
+  },
+  "projects": {
+    "central-tooling-repo": {},
+    "website-project": {},
+    "client-site": {},
+    "sensitive-data-project": {
+      "plan": false, "isolate_cwd": true,
+      "send_globs": ["**/*.py", "**/*.js", "**/*.ts", "**/*.ps1", "**/*.sh"],
+      "extra_never_send_globs": ["records/**", "logs/**", "exports/**", "uploads/**", "**/*.json", "**/*.jsonl",
+        "**/*.csv", "**/*.xlsx", "**/*.har", "**/*.pdf"],
+      "extra_never_send_patterns": ["(?i)\\b(DOB|date of birth)\\b", "(?i)\\baccount\\s*#?\\s*\\d{5,}"]
+    },
+    "sensitive-data-project-v2": {"same": "sensitive-data-project"}
+  }
+}

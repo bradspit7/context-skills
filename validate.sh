@@ -324,7 +324,9 @@ fi
 #    on a Windows desktop (2026-12-19: check-harness-scripts 1.4 s, compare-choices 0.4 s,
 #    rotate-handoff 0.3 s, rotate-docket 6.2 s, docket_corpus 4.3 s; in a clean clone of the
 #    merged tree: line-ending-profile 1 s, harden-fragment-css 0 s, merge-audit 1 s,
-#    section-options-compare 7 s, site-tools-line 5 s, sitetools 1 s).
+#    section-options-compare 7 s, site-tools-line 5 s, sitetools 1 s; the upgrade-loop tools
+#    0-1 s each). UPGRADE_LOOP_SCRIPTS points the upgrade-loop tools at this repo's own
+#    scripts/ and hook, so the gate tests these bytes, never an installed copy.
 #    A listed script that is no longer tracked FAILS: a rename must not drop coverage
 #    silently. A tracked script that defines --selftest but is in neither list prints an
 #    UNCLASSIFIED line, so a new selftest is never silently unrun. The scan reads the
@@ -341,12 +343,26 @@ site-tools/merge-audit.py
 site-tools/section-options-compare.py
 site-tools/site-tools-line.py
 site-tools/sitetools.py
+upgrade-loop/tools/amend-row.py
+upgrade-loop/tools/close-row.py
+upgrade-loop/tools/conservation-check.py
+upgrade-loop/tools/count-docket.py
+upgrade-loop/tools/file-row.py
+upgrade-loop/tools/fresh-session.py
+upgrade-loop/tools/nudge-replay.py
+upgrade-loop/tools/owed-review-scan.py
+upgrade-loop/tools/rotate-docket.py
+upgrade-loop/tools/rotate-prose.py
+upgrade-loop/tools/rule-inventory.py
+upgrade-loop/tools/split-candidates.py
+upgrade-loop/tools/wrap-timing.py
 '
 # Not run here, each with its reason (path, then the reason):
 SELFTESTS_EXCLUDED='
 skills/analyze-context/scripts/deploy-parity.py  30 s when timed; starts local HTTP servers and real git repos
 site-tools/section-options-portsim.py  10 s when timed; its mutation battery in site-tools/tests/ covers it
 '
+export UPGRADE_LOOP_SCRIPTS="$PWD/scripts"
 for f in $SELFTESTS; do
   if ! printf '%s\n' "$TRACKED" | grep -qxF -- "$f"; then
     FAIL "selftest listed in validate.sh is not tracked: $f"; continue

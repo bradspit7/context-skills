@@ -50,6 +50,7 @@ import shutil
 import sys
 import tempfile
 import time
+import importlib.util
 import types
 from collections import Counter
 
@@ -58,9 +59,32 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# The hook under replay: UPGRADE_LOOP_SCRIPTS, else ~/.claude, where it installs flat.
-NUDGE = os.path.join(os.environ.get("UPGRADE_LOOP_SCRIPTS") or os.path.join(os.path.expanduser("~"), ".claude"),
-                     "upgrade-reflection-nudge.py")
+# The hook under replay, first found of: UPGRADE_LOOP_SCRIPTS (or, when that is a repo's scripts/,
+# the same repo's skills/reflect-upgrades/hooks/); ~/.claude (a flat install);
+# ~/.claude/skills/reflect-upgrades/hooks/ (where this repo's installer puts it); this checkout's
+# own skills/reflect-upgrades/hooks/. hooklib.py comes from UPGRADE_LOOP_SCRIPTS when it holds one,
+# else the hook's own lookup, with this checkout's scripts/ as the last fallback.
+_NUDGE_NAME = "upgrade-reflection-nudge.py"
+_CLAUDE_HOME = os.path.join(os.path.expanduser("~"), ".claude")
+_CHECKOUT = os.path.normpath(os.path.join(HERE, "..", ".."))
+
+
+def _find_nudge():
+    cands = []
+    env = os.environ.get("UPGRADE_LOOP_SCRIPTS")
+    if env:
+        cands += [os.path.join(env, _NUDGE_NAME),
+                  os.path.join(env, "..", "skills", "reflect-upgrades", "hooks", _NUDGE_NAME)]
+    cands += [os.path.join(_CLAUDE_HOME, _NUDGE_NAME),
+              os.path.join(_CLAUDE_HOME, "skills", "reflect-upgrades", "hooks", _NUDGE_NAME),
+              os.path.join(_CHECKOUT, "skills", "reflect-upgrades", "hooks", _NUDGE_NAME)]
+    for c in cands:
+        if os.path.isfile(c):
+            return os.path.normpath(c)
+    return cands[0]
+
+
+NUDGE = _find_nudge()
 FAIL_SWEEP = (1, 2, 3, 5, 8)
 EDIT_THRESHOLD = 3
 DEFAULT_FAIL = 3
@@ -75,6 +99,15 @@ def load_nudge(path=NUDGE):
     mod = types.ModuleType("upgrade_reflection_nudge")
     mod.__file__ = path
     exec(compile(src, path, "exec"), mod.__dict__)
+    env = os.environ.get("UPGRADE_LOOP_SCRIPTS")
+    if env and os.path.isfile(os.path.join(env, "hooklib.py")) and "hooklib" not in sys.modules:
+        spec = importlib.util.spec_from_file_location("hooklib", os.path.join(env, "hooklib.py"))
+        hl = importlib.util.module_from_spec(spec)
+        sys.modules["hooklib"] = hl
+        spec.loader.exec_module(hl)
+    fallback = os.path.join(_CHECKOUT, "scripts")
+    if os.path.isfile(os.path.join(fallback, "hooklib.py")) and fallback not in sys.path:
+        sys.path.append(fallback)
     return mod, mod._load_hooklib()
 
 

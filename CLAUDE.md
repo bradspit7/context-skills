@@ -2,6 +2,9 @@
 
 Public repo (github.com/bradspit7/context-skills) publishing twelve Claude Code skills: the session-lifecycle set (`analyze-context`, `update-context`, `analyze-handoff`, `reflect-upgrades`), the cross-device pair (`device-sync`, `device-handoff`), the process suite (`brainstorm`, `write-plan`, `execute-plan`, `orchestrate` — drop-in replacements for the superpowers plugin's core development-loop skills), the standalone visual-iteration skill `design-variants`, and the rationed-audit skill `deep-audit`. The `skills/<name>/SKILL.md` files are both the spec and the product; `skills/<name>/scripts/*.sh` are the deterministic helpers the lifecycle skills shell out to (`currency-check.sh`, `session-evidence.sh`, and the device pair's shared `probe-sync.sh`); `analyze-handoff`, `reflect-upgrades`, the process suite, and `design-variants` carry no `scripts/` (`reflect-upgrades` bundles a `hooks/` nudge; `design-variants` bundles a `references/` taste rubric; `deep-audit` bundles its `scripts/scout-then-verify.workflow.js` rationing runnable). Two non-skill bundles also ship: `recall-layer/` (local memory recall — hooks + index builders + `/memory-search` `/recall` `/semantic-search`) and `project-scans/` (the `/opportunity-scan` + `/ultracode-scan` commands, generalized forks of the maintainer's private originals), each with its own README. Install/usage docs: `README.md`.
 
+- `codex-sweep`: spends a second model (Codex) on a whole project or grades its docket.
+- `signoff`: end-of-night wrap of every open session on this machine, then a PC shutdown.
+
 ## Sync discipline — read before editing anything
 
 This repo is the **third copy** in a one-way chain. Skill edits originate in the live install and flow down:

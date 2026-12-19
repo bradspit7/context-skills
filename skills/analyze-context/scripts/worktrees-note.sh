@@ -18,6 +18,9 @@
 # briefing, and this must not stop anything):
 #   work      branch commits not in HEAD, modified or untracked files: path, branch, base (the
 #             merge-base with HEAD), and the counts;
+#   merged    a detached linked worktree under .claude/worktrees/ that is clean (counting
+#             untracked .codex/config.toml as not-work) and whose commits are all in HEAD
+#             (by ancestry or by content): prints the remove command, report-only;
 #   emptied   every change is a deletion and nothing else is there (a temp cleaner's leftovers):
 #             `emptied (prune)`, nothing to park;
 #   prunable  git marks it prunable (its directory or .git link is gone), or its directory is gone
@@ -42,6 +45,58 @@ SENTINEL=".mutation-in-flight.json"
 # and two spellings of one directory must compare equal).
 norm() { printf '%s' "$1" | tr 'A-Z\\' 'a-z/' | sed 's:/*$::'; }
 
+# Return 0 iff every file changed in $1..$2 (base..tip) already reached HEAD with matching
+# mode, type, and blob hash: either HEAD holds the exact tree entry, or that exact mode+hash
+# (or deletion) appears in $1..HEAD history for that path (land-build landings and later
+# commits on main). Fails closed on any git error.
+branch_content_in_head() {
+  local base="$1" tip="$2" p diff_rc="" wb_raw hb_raw wb hb w_mode w_type w_hash log_raw
+  local -a paths=()
+  [ -n "$base" ] && [ -n "$tip" ] || return 1
+  while IFS= read -r -d '' p; do
+    if [ -z "$p" ]; then
+      IFS= read -r -d '' diff_rc || true
+      break
+    fi
+    paths+=("$p")
+  done < <(git -c core.quotePath=false diff --no-renames --name-only -z "$base" "$tip" 2>/dev/null; printf '\0%d\0' "$?")
+  [ "$diff_rc" = "0" ] || return 1
+  [ "${#paths[@]}" -gt 0 ] || return 0
+  for p in "${paths[@]}"; do
+    wb_raw=$(git ls-tree "$tip" -- "$p" 2>/dev/null) || return 1
+    hb_raw=$(git ls-tree HEAD -- "$p" 2>/dev/null) || return 1
+    wb_raw=$(printf '%s' "$wb_raw" | tr -d '\r')
+    hb_raw=$(printf '%s' "$hb_raw" | tr -d '\r')
+    wb=$(printf '%s' "$wb_raw" | awk 'NR==1 && NF>=3 {print $1, $2, $3}')
+    hb=$(printf '%s' "$hb_raw" | awk 'NR==1 && NF>=3 {print $1, $2, $3}')
+    [ -n "$wb_raw" ] && [ -z "$wb" ] && return 1
+    [ -n "$hb_raw" ] && [ -z "$hb" ] && return 1
+    [ "$wb" = "$hb" ] && continue
+    log_raw=$(git -c core.quotePath=false log -m --no-abbrev --no-renames --raw --format= "${base}..HEAD" -- "$p" 2>/dev/null) || return 1
+    if [ -n "$wb" ]; then
+      read -r w_mode w_type w_hash <<< "$wb"
+      printf '%s\n' "$log_raw" | tr -d '\r' | WANT_P="$p" awk -v want="${w_mode} ${w_hash}" '
+        /^:/ {
+          t = index($0, "\t")
+          if (t == 0 || substr($0, t + 1) != ENVIRON["WANT_P"]) next
+          if ($2 != "000000" && $4 !~ /^0+$/ && ($2 " " $4) == want) { found=1; exit }
+        }
+        END { exit !found }
+      ' || return 1
+    else
+      printf '%s\n' "$log_raw" | tr -d '\r' | WANT_P="$p" awk '
+        /^:/ {
+          t = index($0, "\t")
+          if (t == 0 || substr($0, t + 1) != ENVIRON["WANT_P"]) next
+          if ($2 == "000000" && $4 ~ /^0+$/) { found=1; exit }
+        }
+        END { exit !found }
+      ' || return 1
+    fi
+  done
+  return 0
+}
+
 CUR=$(git rev-parse --show-toplevel 2>/dev/null)
 CURN=$(norm "$CUR")
 HEAD_SHA=$(git rev-parse -q --verify HEAD 2>/dev/null)
@@ -61,6 +116,9 @@ RECORDS=$(git worktree list --porcelain 2>/dev/null | tr -d '\r' | awk '
   /^prunable/  { pr = substr($0, 10); if (pr == "") pr = "prunable"; next }
   /^bare/      { bare = "bare"; next }
   END { out() }')
+
+MAINN=$(norm "$(printf '%s\n' "$RECORDS" | awk -F $'\037' 'NR==1 {print $1; exit}')")
+CHECKED_OUT_BRS=$(printf '%s\n' "$RECORDS" | awk -F $'\037' '$3 != "" {print $3}')
 
 first=1
 while IFS=$'\037' read -r wt wsha wbr wlock wprune wbare; do
@@ -90,6 +148,13 @@ while IFS=$'\037' read -r wt wsha wbr wlock wprune wbare; do
     continue
   fi
   ST=$(printf '%s' "$ST" | tr -d '\r')
+  # Harness-written untracked `.codex/config.toml` is not-work; keep this exact-file
+  # exemption to that one path so real untracked work is never hidden.
+  HAS_CODEX_CFG=0
+  if printf '%s\n' "$ST" | grep -qxF -- "?? .codex/config.toml"; then
+    HAS_CODEX_CFG=1
+  fi
+  ST=$(printf '%s\n' "$ST" | awk '$0 != "?? .codex/config.toml"')
   UNTR=0; MOD=0; DEL=0
   if [ -n "$ST" ]; then
     UNTR=$(printf '%s\n' "$ST" | grep -c '^??')
@@ -111,7 +176,33 @@ while IFS=$'\037' read -r wt wsha wbr wlock wprune wbare; do
       AHEAD=$(git rev-list --count "$wsha" 2>/dev/null || echo 0)
     fi
   fi
+  CONTENT_IN_HEAD=0
+  if [ "$MOD" -eq 0 ] && [ "$UNTR" -eq 0 ] && [ "${AHEAD:-0}" -gt 0 ] && [ -n "$BASE" ] && [ -n "$wsha" ] && [ -n "$HEAD_SHA" ]; then
+    branch_content_in_head "$BASE" "$wsha" && CONTENT_IN_HEAD=1
+  fi
+  if [ -z "$wbr" ] && [ -n "$wsha" ] && [ -n "$HEAD_SHA" ] && [ "$MOD" -eq 0 ] && [ "$UNTR" -eq 0 ]; then
+    case "$(norm "$wt")" in
+      "$MAINN/.claude/worktrees/"*)
+        if [ "${AHEAD:-0}" -eq 0 ] || [ "$CONTENT_IN_HEAD" -eq 1 ]; then
+          BR_CMD=""
+          if [ "${AHEAD:-0}" -eq 0 ]; then
+            PTS=$(git for-each-ref --points-at "$wsha" --format='%(refname:short)' refs/heads 2>/dev/null | tr -d '\r')
+            while IFS= read -r pb; do
+              [ -n "$pb" ] || continue
+              printf '%s\n' "$CHECKED_OUT_BRS" | grep -qxF "$pb" && continue
+              BR_CMD="${BR_CMD} && git branch -d $pb"
+            done <<< "$PTS"
+          fi
+          RM_CMD="git worktree remove \"$wt\""
+          [ "$HAS_CODEX_CFG" -eq 1 ] && RM_CMD="rm -f \"$wt/.codex/config.toml\" && git worktree remove \"$wt\""
+          LINES+=("NOTE worktree-merged: $wt (detached at ${wsha:0:7}) -- clean and every commit is in HEAD: remove it: ${RM_CMD}${BR_CMD}${wlock:+ (unlock it first)}")
+          continue
+        fi
+        ;;
+    esac
+  fi
   [ "$MOD" -eq 0 ] && [ "$UNTR" -eq 0 ] && [ "${AHEAD:-0}" -eq 0 ] && continue    # clean, or merely behind
+  [ "$MOD" -eq 0 ] && [ "$UNTR" -eq 0 ] && [ "$CONTENT_IN_HEAD" -eq 1 ] && continue
 
   LOCKNOTE=""; [ -n "$wlock" ] && LOCKNOTE=", locked"
   if [ "$UNTR" -eq 0 ] && [ "${AHEAD:-0}" -eq 0 ] && [ "$MOD" -gt 0 ] && [ "$DEL" -eq "$MOD" ]; then

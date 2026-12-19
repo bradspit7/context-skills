@@ -6,12 +6,12 @@
 # Usage: bash currency-check.sh [--arrival] [primary-doc ...]
 #   primary-doc defaults to: HANDOFF.md context/HANDOFF.md CONTEXT.md continuation/context.md
 #   (first that exists is treated as "the doc" for drift comparison)
-#   --arrival (first argument only): device-sync's arrival mode. A clean gate prints the short
-#   ARRIVAL BRIEFING class instead of the slim SAME-DAY one; see emit_resume_class.
+#   --arrival selects the arrival format when the handoff qualifies for a short briefing.
 
 set -u
 
 ARRIVAL=""
+SAMEDAY_SINCE=""
 if [ "${1:-}" = "--arrival" ]; then ARRIVAL=1; shift; fi
 if [ $# -gt 0 ]; then DOCS=("$@"); else DOCS=(HANDOFF.md context/HANDOFF.md CONTEXT.md continuation/context.md); fi
 
@@ -316,6 +316,418 @@ emit_arrival_build() {
   esac
 }
 
+# ---------- arrival-path unrun test tier open item ----------
+# device-sync Step 3 starts a project's quick verify loop after the briefing when the pulled
+# handoff carries the open item `quick tier not run on this wrap's commit` or
+# `verify loop not run on <sha>`. Prose that merely talks about one (in a past/shipped/history
+# section, quoted in meta-prose, or marked run / recorded / cleared) must not start a tier.
+# $2 = 1 while FINDING lines stand: the line is still printed, held until they are resolved.
+# $3 = the doc's name to print (a per-dev HANDOFF-<name>.md); empty says "the handoff".
+emit_arrival_unrun_tier() {   # $1 = the pickup doc
+  local doc="$1" held="${2:-}" name="${3:-}" label="START AFTER BRIEFING" top py="" c out
+  [ -n "$held" ] && label="START AFTER BRIEFING (once the FINDINGs are resolved)"
+  [ -f "$doc" ] || return 0
+  LC_ALL=C grep -qiE 'quick|verify' "$doc" 2>/dev/null || return 0
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || top=$(pwd)
+  for c in python python3 py; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 7) else 1)' >/dev/null 2>&1; then
+      py="$c"; break
+    fi
+  done
+  if [ -z "$py" ]; then
+    echo "   $label: cannot tell whether $doc holds an unrun-tier open item (no Python 3 on PATH)"
+    return 0
+  fi
+  out=$("$py" - "$doc" "$top/CLAUDE.md" "$label" "$name" <<'PYEOF'
+import os, re, sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+doc_path, claude_path, label, name = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+says = name or "the handoff"
+item = "the %s item" % name if name else "the handoff item"
+try:
+    text = open(doc_path, "r", encoding="utf-8", errors="replace").read()
+except OSError as e:
+    print("   %s: cannot tell whether %s holds an unrun-tier open item (%s)" % (label, doc_path, e))
+    sys.exit(0)
+
+text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+
+HEAD_RE = re.compile(r"^(#{1,6})[ \t]+(.*?)\s*$")
+PAST_HEAD_RE = re.compile(
+    r"(?:^|[^a-z])(?:recently\s+shipped|shipped|history|archive|archived|closed|resolved)(?:[^a-z]|$)"
+)
+LIVE_HEAD_LEAD_RE = re.compile(
+    r"^(?:open(?:\s+items?)?|active|current|pending|live|next(?:\s+session)?|todo|owed|still\s+open|unrun|blockers?)\b",
+    re.I,
+)
+FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
+TABLE_ROW_RE = re.compile(r"^[ \t]*\|")
+TABLE_DONE_CELL_RE = re.compile(
+    r"^[ \t]*(?:done|resolved|closed|cleared|shipped|completed|\u2705)[ \t]*$", re.I
+)
+CHECKED_RE = re.compile(r"^[ \t]*[-*+][ \t]*\[[xX]\][ \t]+")
+
+def is_past_heading(title):
+    stripped = re.sub(r"\([^()]*\)", " ", title).strip()
+    if LIVE_HEAD_LEAD_RE.match(stripped):
+        return False
+    return bool(PAST_HEAD_RE.search(stripped))
+
+PHRASE_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])(?:"
+    r"(?P<qt>[Qq]uick tier not run on this wrap(?:'|\u2019)s commit)(?![A-Za-z0-9_-])"
+    r"|"
+    r"(?P<vl>[Vv]erify loop not run on `?(?P<sha>[0-9a-fA-F]{7,40})`?)(?![A-Za-z0-9_-])"
+    r")"
+)
+
+LABEL_WORDS = (
+    r"(?:open(?:\s+items?)?|still\s+open|pending|todo|owed|next(?:\s+session)?|"
+    r"verify|quick\s+tier|test\s+tier|blocker|not\s+run(?:\s+on\s+what\s+went\s+live)?)"
+)
+DATE_PRE = r"(?:(?:\d{4}-\d{2}-\d{2}|\d{2}-\d{2})(?:[ \t]*\([^()\n]{1,40}\))?[ \t]*(?:[:\u2014\u2013-][ \t]*|[ \t]+))"
+ALLOWED_PRE_RE = re.compile(
+    r"^[ \t]*"
+    r"(?:(?:[-*+]|\d+[.)])[ \t]+)?"
+    r"(?:\[[ ]\][ \t]+)?"
+    r"(?:" + DATE_PRE + r")?"
+    r"(?:" + LABEL_WORDS + r":[ \t]*)?"
+    r"(?:" + DATE_PRE + r")?"
+    r"[\*_` \t]*$",
+    re.I,
+)
+META_POST_RE = re.compile(
+    r"^[ \t]*[`\*]*[ \t]*(?:item|phrase|line|note|marker|string|text|rule|clause|entry|"
+    r"open\s+item|should\s+have|would\s+have|had\b)\b",
+    re.I,
+)
+# Only an affirmative status about this item can discharge it. A bare colour or
+# an unqualified result can refer to another run. Report that ambiguity.
+STATUS_LABEL_RE = re.compile(
+    r"^(?:is\s+)?(?:resolved|done|cleared|folded|completed|superseded)\s*[:,]\s*(.*)$",
+    re.I,
+)
+FUTURE_RE = re.compile(r"\b(?:when\s+you\s+arrive|will\s+run|run\s+next|next\s+session)\b", re.I)
+LABEL_OPEN_RE = re.compile(
+    r"^(?:not\s+(?:yet|run|done|fixed|cleared|resolved|tested)\b|nothing(?:\s+yet)?\b"
+    r"|no\b(?!\s+longer\b)|never\b|none(?:\s+yet)?\b|nope\b|pending\b|outstanding\b"
+    r"|unresolved\b|open\b|tbd\b|waiting\b|blocked\b|deferred\b|skipped\b|owed\b"
+    r"|still\s+(?:open|owed|pending|unresolved|waiting|needed|unrun|red|failing)\b)",
+    re.I,
+)
+LABEL_DONE_RE = re.compile(
+    r"^(?:(?:still\s+)?(?:green|passed|passing)\b|(?:now\s+)?(?:ran|run|verified|tested)\b"
+    r"|by\b|on\s+`?[0-9a-f]{7,40}\b|after\b|no\s+longer\s+open\b|not\s+needed\b|n/?a\b"
+    r"|recorded\s+in\b|folded\b|cleared\b|completed\b|superseded\b|fixed\b|shipped\b|\u2705)",
+    re.I,
+)
+# A positive word followed by a deferral or a contradiction ("Done: by Friday", "Resolved:
+# ran out of time", "Done: green locally, CI still red") is not a completion: report it.
+DEFER_RE = re.compile(
+    r"\b(?:tomorrow|tonight|later|soon|eventually|next\s+(?:week|time|wrap|run|arrival)"
+    r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|out\s+of\s+time|once|when|until|if"
+    r"|still\s+(?:red|failing|open|owed|pending|unrun|waiting|running)|not\s+(?:yet|run)"
+    r"|(?:result|outcome)s?\s+(?:(?:is|are)\s+)?(?:pending|unknown|not\s+(?:yet\s+)?(?:recorded|known|in))"
+    r"|waiting|in\s+progress|unfinished|not\s+(?:finished|complete|completed))\b",
+    re.I,
+)
+# A run "in the background" has finished only if the same clause names its result.
+BACKGROUND_RE = re.compile(r"\bin\s+the\s+background\b", re.I)
+RESULT_WORD_RE = re.compile(r"\b(?:green|passed|passing)\b|\d+\s*/\s*\d+|\b\d+\s+(?:passed|failed)\b|\u2705", re.I)
+
+def deferred(s):
+    return bool(DEFER_RE.search(s) or (BACKGROUND_RE.search(s) and not RESULT_WORD_RE.search(s)))
+
+# A later clause of the same item reopens a completion only when it OPENS with a deferral about
+# this run ("Still waiting on the result.", "Result pending."), never when it defers something
+# else ("Full tier pending.") or negates one ("nothing pending").
+LATER_DEFER_RE = re.compile(
+    r"^(?:(?:the\s+)?(?:result|outcome)s?\s+(?:(?:is|are)\s+)?)?"
+    r"(?:still\s+(?:waiting|running|pending|red|failing|open|owed|unrun)|pending|waiting|in\s+progress"
+    r"|unfinished|unknown|not\s+(?:yet|run|finished|complete|completed|recorded|known))\b",
+    re.I,
+)
+# "ran", "run", "by" and "after" name no result on their own ("Done: run started", "Done: after
+# the merge"): they close only beside a commit or a result. The other LABEL_DONE_RE leads do.
+WEAK_LEAD_RE = re.compile(r"^(?:now\s+)?(?:ran|run|by|after)\b", re.I)
+RESULT_RE = re.compile(
+    r"\b[0-9a-f]{7,40}\b|\b(?:green|passed|passing)\b|\d+\s*/\s*\d+"
+    r"|\b\d+\s+(?:passed|failed|ran)\b|\u2705",
+    re.I,
+)
+DONE_RE = re.compile(
+    r"^(?:(?:is\s+)?(?:resolved|done|cleared|folded|completed|superseded)(?:$|\s+(?:by|on|after)\b)"
+    r"|(?:since|already|marked|was)\s+run\b"
+    r"|(?:now\s+run|ran|run)\s+on\s+`?[0-9a-f]{7,40}`?(?:$|[,:])"
+    r"|recorded\s+in\s+(?:fold\s+)?commit\b|no\s+longer\s+open\b|\u2705)", re.I)
+MAYBE_RE = re.compile(
+    r"^(?:(?:it|this item|the (?:quick )?tier)\s+)?"
+    r"(?:(?:is|was|now|may|be|possibly|probably|apparently)\s+)*"
+    r"(?:green|passed|ran|run|recorded|done|resolved|completed|cleared)\b", re.I)
+
+def completion(suffix):
+    uncertain = False
+    # A soft wrap can split a status or its negation. Only an explicit status
+    # label on the next line opens a new clause without punctuation.
+    suffix = re.sub(r"\n(?!(?:resolved|completed|cleared|done|superseded|folded):)", " ", suffix, flags=re.I)
+    clauses = re.split(r"->|[;|\n]|\.(?=\s|$)", suffix)
+    for ci, clause in enumerate(clauses):
+        text = clause.strip(" \t,`")
+        if not text:
+            continue
+        # A later clause of the same item that opens with a deferral ("Done: ran on abc1234. Still
+        # waiting on the result.") contradicts the completion just as one in the same clause does.
+        # Wrapping punctuation is not content: "(Still waiting on the result.)" opens with "Still".
+        later_defer = any(LATER_DEFER_RE.match(c.lstrip(" \t,`()[]*_\"'\u2014\u2013-:")) for c in clauses[ci + 1:])
+        # A label inside parentheses ("(done: ran on abc1234, green)") is still a label.
+        labelled = text
+        if labelled.startswith("("):
+            labelled = labelled[1:].strip(" \t,`")
+            if labelled.endswith(")") and "(" not in labelled:
+                labelled = labelled[:-1].rstrip(" \t,`")
+        lm = STATUS_LABEL_RE.match(labelled)
+        if lm:
+            rhs = lm.group(1).strip(" \t\u2014\u2013-,`")
+            while rhs.startswith("(") and rhs.endswith(")"):
+                rhs = rhs[1:-1].strip(" \t\u2014\u2013-,`")
+            if rhs and "?" not in rhs and not FUTURE_RE.search(rhs):
+                if LABEL_OPEN_RE.match(rhs):
+                    continue
+                if LABEL_DONE_RE.match(rhs):
+                    if (deferred(rhs) or later_defer
+                            or (WEAK_LEAD_RE.match(rhs) and not RESULT_RE.search(rhs))):
+                        uncertain = True
+                        continue
+                    return "done"
+            uncertain = True
+            continue
+        for part in re.split(r"[()]", text):
+            status = part.strip(" \t,`")
+            if not status:
+                continue
+            if DONE_RE.match(status) and "?" not in status and not FUTURE_RE.search(status):
+                if deferred(text) or later_defer:
+                    uncertain = True
+                    continue
+                return "done"
+            if MAYBE_RE.match(status):
+                uncertain = True
+    return "uncertain" if uncertain else "open"
+
+def logical_items(lines):
+    parts = []
+    bullet = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
+    after_blank = False
+    for line in lines:
+        if not line.strip():
+            after_blank = True
+            continue
+        separate = HEAD_RE.match(line) or FENCE_RE.match(line) or TABLE_ROW_RE.match(line) or line.lstrip().startswith(">")
+        continuation = parts and bullet.match(parts[0]) and line[:1].isspace()
+        if parts and (separate or bullet.match(line) or (after_blank and not continuation)):
+            yield "\n".join(parts)
+            parts = []
+        if separate:
+            yield line
+        else:
+            parts.append(line)
+        after_blank = False
+    if parts:
+        yield "\n".join(parts)
+
+def quoted_around(line, start, end):
+    b, a = line[:start], line[end:]
+    return any(b.endswith(o) and a.startswith(c)
+               for o, c in (('"', '"'), ("'", "'"), ("\u201c", "\u201d"), ("\u2018", "\u2019")))
+
+found_phrase = None
+uncertain_phrase = None
+fence = None
+headings = []
+for line in logical_items(text.splitlines()):
+    fm = FENCE_RE.match(line)
+    if fm:
+        tok = fm.group(1)
+        if fence is None:
+            fence = (tok[0], len(tok))
+            continue
+        elif tok[0] == fence[0] and len(tok) >= fence[1]:
+            fence = None
+            continue
+    if fence is not None:
+        continue
+    hm = HEAD_RE.match(line)
+    if hm:
+        lvl = len(hm.group(1))
+        title = hm.group(2).lower()
+        headings = [(l, p) for (l, p) in headings if l < lvl]
+        headings.append((lvl, is_past_heading(title)))
+        continue
+    if any(p for _, p in headings):
+        continue
+    if CHECKED_RE.match(line) or line.lstrip().startswith(">"):
+        continue
+    clean = re.sub(r"~~.*?~~", "", line, flags=re.S)
+    clean = re.sub(r"(\*\*|__)(.+?)\1", r"\2", clean, flags=re.S)
+    clean = re.sub(r"(?<!\w)([*_])(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", clean, flags=re.S)
+    # Match across a Markdown soft wrap. Keep the same offsets in the original
+    # text, where a newline can still introduce a separate completion status.
+    clean = re.sub(r"[ \t]*\n[ \t]*", "\n", clean)
+    flat = clean.replace("\n", " ")
+    is_table = bool(TABLE_ROW_RE.match(line))
+    matches = list(PHRASE_RE.finditer(flat))
+    for pos, m in enumerate(matches):
+        raw_match = m.group(0)
+        if m.group("vl") and raw_match.count("`") == 1:
+            b_tick = m.start() > 0 and clean[m.start() - 1] == "`"
+            if not (b_tick and raw_match.endswith("`")):
+                continue
+        if quoted_around(clean, m.start(), m.end()):
+            continue
+        prefix_src = flat[:m.start()]
+        if is_table:
+            cells = prefix_src.split("|")
+            if any(TABLE_DONE_CELL_RE.match(c) for c in cells[:-1]):
+                continue
+            prefix_src = cells[-1]
+        pre = re.split(r";|[.!?]\s+", prefix_src)[-1]
+        op = pre.rfind("(")
+        if op >= 0 and op > pre.rfind(")"):
+            pre = pre[op + 1:]
+        # A second obligation can have its own resolution in this same bullet.
+        end = matches[pos + 1].start() if pos + 1 < len(matches) else len(clean)
+        post = clean[m.end():end]
+        if "\u2705" in pre or not ALLOWED_PRE_RE.match(pre):
+            continue
+        if META_POST_RE.search(flat[m.end():end]):
+            continue
+        phrase = ("quick tier not run on this wrap's commit" if m.group("qt")
+                  else "verify loop not run on " + m.group("sha"))
+        state = completion(post)
+        if state == "done":
+            continue
+        if state == "uncertain":
+            uncertain_phrase = phrase
+            continue
+        found_phrase = phrase
+        break
+    if found_phrase:
+        break
+
+if not found_phrase:
+    if uncertain_phrase:
+        print("   %s: cannot tell whether %s is still open -- %s" % (label, item, uncertain_phrase))
+    sys.exit(0)
+
+CMD_START_RE = re.compile(
+    r"^(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*"
+    r"(?:bash|sh|python|py|pytest|npm|pnpm|yarn|npx|node|cargo|go|make|just|dotnet|gradle|\./\S+)(?:\s|$)"
+)
+PLACEHOLDER_RE = re.compile(r"<[A-Za-z][A-Za-z0-9_.-]*>")
+SLASH_CMD_RE = re.compile(r"^/[A-Za-z0-9_-]+(?:\s|$)")
+
+def valid_cmd(c):
+    c = c.strip()
+    if not c or "\n" in c or "\r" in c:
+        return None
+    if SLASH_CMD_RE.match(c) or PLACEHOLDER_RE.search(c):
+        return None
+    if not CMD_START_RE.match(c):
+        return None
+    return c
+
+def extract_verify_cmd(path):
+    if not os.path.isfile(path):
+        return None, "no CLAUDE.md"
+    try:
+        ctext = open(path, "r", encoding="utf-8", errors="replace").read()
+    except OSError:
+        return None, "CLAUDE.md could not be read"
+    ctext = re.sub(r"<!--.*?-->", "", ctext, flags=re.S)
+    specific, general, fenced_cmds = [], [], []
+    cfence = None
+    in_verify_sec = False
+    vsec_lvl = 0
+    cur_fenced = []
+    used_first_fence = False
+    for raw in ctext.splitlines():
+        ln = raw.rstrip("\r")
+        fm = FENCE_RE.match(ln)
+        if fm:
+            tok = fm.group(1)
+            if cfence is None:
+                cfence = (tok[0], len(tok))
+                cur_fenced = []
+                continue
+            elif tok[0] == cfence[0] and len(tok) >= cfence[1]:
+                cfence = None
+                if in_verify_sec and not used_first_fence:
+                    used_first_fence = True
+                    cmds = []
+                    for fl in cur_fenced:
+                        s = re.sub(r"[ \t]+#.*$", "", fl).strip()
+                        if not s or s.startswith("#"):
+                            continue
+                        cmds.append(s)
+                    if len(cmds) == 1:
+                        vc = valid_cmd(cmds[0])
+                        if vc:
+                            fenced_cmds.append(vc)
+                    elif len(cmds) > 1:
+                        fenced_cmds.append("__AMBIGUOUS__")
+                continue
+        if cfence is not None:
+            if in_verify_sec and not used_first_fence:
+                cur_fenced.append(ln)
+            continue
+        hm = HEAD_RE.match(ln)
+        if hm:
+            lvl = len(hm.group(1))
+            ht = hm.group(2).strip().lower()
+            if in_verify_sec and lvl <= vsec_lvl:
+                in_verify_sec = False
+            if ht in ("verify loop", "quick verify loop", "quick test tier", "quick tier"):
+                in_verify_sec = True
+                vsec_lvl = lvl
+                used_first_fence = False
+            continue
+        for rx in (
+            r"(?:the\s+)?quick\s+(?:verify\s+loop|test\s+tier|tier|verify)\s*(?:is|:)\s*`([^`]+)`",
+            r"`([^`]+)`\s+runs\s+the\s+(?:quick\s+(?:test\s+)?tier|suites)\s+alone",
+            r"^\|\s*\*{0,2}quick\s+(?:verify(?:\s+loop)?|test\s+tier|tier)\*{0,2}\s*\|\s*`([^`]+)`",
+        ):
+            for pm in re.finditer(rx, ln, re.I):
+                vc = valid_cmd(pm.group(1))
+                specific.append(vc if vc else "__INVALID__")
+        for rx in (
+            r"(?:the\s+)?(?<!quick\s)verify\s+loop\s*(?:is|:)\s*`([^`]+)`",
+            r"^\|\s*\*{0,2}verify\s+loop\*{0,2}\s*\|\s*`([^`]+)`",
+        ):
+            for pm in re.finditer(rx, ln, re.I):
+                vc = valid_cmd(pm.group(1))
+                general.append(vc if vc else "__INVALID__")
+    for bucket in (specific, general, fenced_cmds):
+        if not bucket:
+            continue
+        uniq = list(dict.fromkeys(bucket))
+        if len(uniq) == 1 and uniq[0] not in ("__INVALID__", "__AMBIGUOUS__"):
+            return uniq[0], None
+        return None, "CLAUDE.md does not name one unambiguous command"
+    return None, "CLAUDE.md does not name a quick verify command"
+
+cmd, why = extract_verify_cmd(claude_path)
+if cmd:
+    print("   %s: %s -- %s says %s" % (label, cmd, says, found_phrase))
+else:
+    print("   %s: cannot tell this project's quick verify command (%s; none named) -- %s says %s" % (label, why, says, found_phrase))
+PYEOF
+)
+  out=${out//$'\r'/}
+  [ -n "$out" ] && printf '%s\n' "$out"
+}
+
 # ---------- arrival-path read bound for the PRIMARY doc, MEASURED ----------
 # The arrival briefing reads the handoff whole at or under ~40KB. Above that it reads only the
 # current-state portion: a handoff keeps current state at the top and rotated history below, so
@@ -359,21 +771,16 @@ emit_doc_bound() {   # $1 = the pickup doc
 # by a comment is exactly the drift this script would then be unable to detect in itself.
 #
 # Args: 1 doc · 2 age-in-hours ("" = unknown) · 3 reasons already accumulated
-#       4 provenance phrase for the clean line · 5 basis caveat for the clean line
+#       4 provenance phrase for the clean line · 5 basis caveat · 6 clock (git or mtime)
 emit_resume_class() {
   RC_DOC="$1"; RC_AGE_H="$2"; RC_REASONS="$3"; RC_PROV="$4"; RC_BASIS="$5"
+  local clock="$6" full_after_hours=8
   echo
   if [ -n "$ARRIVAL" ]; then
     echo "== RESUME CLASS (routing signal: full briefing vs the short arrival briefing) =="
   else
     echo "== RESUME CLASS (routing signal: full briefing vs the slim analyze-handoff path) =="
   fi
-  # Mechanizes the analyze-context <-> analyze-handoff routing that invocation-time judgment
-  # measurably never performs (2026-07-04 audit: 0 slim-path uses in 204 sessions; 20+
-  # same-day resumes each paid the full briefing). The slim path requires ALL of: zero
-  # FINDING lines, doc written <24h ago, single-doc pattern, and a machine stamp MATCHING
-  # this host — an absent stamp cannot confirm the machine, so it forces the full briefing
-  # (fail-safe). The git path adds a commits-behind gate; see its call site.
   # G#35 (2026-07-05): the stamp may sit MID-LINE in a combined header
   # (`**Updated:** ... · **Machine:** X · **Branch:** ...`) — extract the segment wherever
   # it appears instead of anchoring on line start. The old ^-anchored grep reported
@@ -384,62 +791,39 @@ emit_resume_class() {
   # in 34 of 34 of its history commits, which the old character class could not enter. Both the
   # grep and the sed learn an optional backtick. Deliberately NOT widened past the LABEL:
   # binding a machine token by POSITION in free prose would extract a MENTIONED machine
-  # ("**Updated:** ... (<host-A> -- arrival sync from <host-B>)") and route SLIM on
-  # the wrong host -- the one failure this gate's conservatism has never produced.
+  # ("**Updated:** ... (<host-A> -- arrival sync from <host-B>)") and report the wrong host
+  # as the writer.
   RC_STAMP=$(grep -m1 -oE '\*\*(Machine|Last write from):\*\* *`?[A-Za-z0-9_.-]+' "$RC_DOC" 2>/dev/null | sed -E 's/^\*\*(Machine|Last write from):\*\* *`?//')
   RC_HOST=$(hostname 2>/dev/null)
   RC_MULTIDEV=""
   for pd in HANDOFF-*.md; do [ -e "$pd" ] && RC_MULTIDEV=1 && break; done
   [ "${FINDINGS_N:-0}" -gt 0 ] && RC_REASONS="$RC_REASONS; ${FINDINGS_N} FINDING line(s) in the report (resolve source-of-truth first)"
-  # ARRIVAL MODE (--arrival; device-sync passes it through analyze-context). Every machine switch
-  # produces two of the reasons below: the doc is a day or more old, and its stamp names the other
-  # machine (or there is none). On arrival they say nothing new, yet they forced the full briefing
-  # (depth reads, helper agents, a claim-check pass) onto every switch, long after the pull and
-  # bootstrap had finished. So under --arrival those two are FACTS on the ARRIVAL line, never
-  # reasons. Everything else
-  # still forces FULL: FINDINGs, the multi-dev pattern, and the reasons the caller passed in (the
-  # git path's never-committed doc). Commits after the wrap are listed on the ARRIVAL path instead
-  # (see the git-path call site).
-  #
-  # Ruling: an UNDATEABLE doc still forces FULL under --arrival. Its age stops mattering on
-  # arrival, but "cannot date" is not an age. On the git path it means the doc was never
-  # committed, so the pull cannot have carried it and it is not the departing machine's record;
-  # on the no-git path there is no dating evidence at all. The arrival briefing trusts the doc as
-  # what the other machine left, and neither case supports that, so the guarantee below (no
-  # downgraded class without a known age) holds in both modes.
-  #
-  # An UNDATEABLE doc can never yield SLIM. If the caller already explained why (the git
-  # path says "never committed", which is more useful than a generic message) the reason
-  # list is non-empty and FULL is already forced, so adding a second one would only be
-  # noise; if it did not, this fallback is what closes the gate. Either way SLIM is
-  # unreachable without a known age — checked in that order so the guarantee is structural
-  # rather than dependent on every caller remembering to supply a reason.
+  # Both short formats use the same clock. An UNDATEABLE doc can never yield a short class.
+  # If the caller already explained why (the git path says "never committed", which is more
+  # useful than a generic message) the reason list is non-empty and FULL is already forced,
+  # so adding a second one would only be noise; if it did not, this fallback is what closes
+  # the gate. Either way a short class is unreachable without a known age -- checked in that
+  # order so the guarantee is structural rather than dependent on every caller remembering
+  # to supply a reason.
   if [ -z "$RC_AGE_H" ]; then
     [ -z "$RC_REASONS" ] && RC_REASONS="$RC_REASONS; cannot date $RC_DOC"
-  elif [ -z "$ARRIVAL" ]; then
-    [ "$RC_AGE_H" -ge 24 ] && RC_REASONS="$RC_REASONS; $RC_DOC last written ${RC_AGE_H}h ago (>=24h)"
+  elif [ "$RC_AGE_H" -ge "$full_after_hours" ]; then
+    RC_REASONS="$RC_REASONS; $RC_DOC last written ${RC_AGE_H}h ago (>=${full_after_hours}h)"
   fi
   [ -n "$RC_MULTIDEV" ] && RC_REASONS="$RC_REASONS; multi-dev pattern (per-dev files + feed need the full read)"
-  if [ -n "$ARRIVAL" ]; then
-    :   # arrival: the stamp is reported on the ARRIVAL line below, never a reason
-  elif [ -z "$RC_STAMP" ]; then
-    RC_REASONS="$RC_REASONS; no machine stamp in $RC_DOC (cannot confirm same machine)"
-  elif [ -n "$RC_HOST" ] && [ "$(printf '%s' "$RC_STAMP" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$RC_HOST" | tr '[:upper:]' '[:lower:]')" ]; then
-    # G#55 -- a comparison reports STATE, not CAUSE. This branch fires on a genuine machine
-    # switch AND on an abbreviated/aliased stamp for THIS host (one project stamps `PC` while
-    # the hostname is `<longer-name>_PC`), so it must not assert a switch it cannot distinguish.
-    RC_REASONS="$RC_REASONS; machine stamp '$RC_STAMP' != host '$RC_HOST' -- the writing machine is UNCONFIRMED (a real switch, or an abbreviated/aliased stamp); if you did switch machines, run device-sync instead: it pulls, syncs memory and then gives the short arrival briefing"
+  if [ -z "$RC_STAMP" ]; then
+    RC_WHERE="no machine stamp in $RC_DOC, so the writing machine is not recorded"
+    [ "$clock" = mtime ] && RC_REASONS="$RC_REASONS; no machine stamp in $RC_DOC (cannot confirm same machine)"
+  elif [ "$(printf '%s' "$RC_STAMP" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$RC_HOST" | tr '[:upper:]' '[:lower:]')" ]; then
+    RC_WHERE="written on this machine ('$RC_STAMP')"
+  else
+    RC_WHERE="written on '$RC_STAMP' (this machine: '$RC_HOST')"
+    # A stamp may be an alias. Without git, we cannot confirm the other machine's work arrived.
+    [ "$clock" = mtime ] && RC_REASONS="$RC_REASONS; machine stamp '$RC_STAMP' != host '$RC_HOST' -- the writing machine is UNCONFIRMED"
   fi
   if [ -z "$RC_REASONS" ] && [ -n "$ARRIVAL" ]; then
-    if [ -z "$RC_STAMP" ]; then
-      RC_WHERE="no machine stamp in $RC_DOC, so the writing machine is not recorded"
-    elif [ "$(printf '%s' "$RC_STAMP" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$RC_HOST" | tr '[:upper:]' '[:lower:]')" ]; then
-      RC_WHERE="written on this machine ('$RC_STAMP')"
-    else
-      RC_WHERE="written on '$RC_STAMP' (this machine: '$RC_HOST')"
-    fi
     echo "ARRIVAL BRIEFING — gate clean (0 FINDINGs); ${RC_PROV}; ${RC_WHERE}; single-doc pattern.${RC_BASIS}"
-    echo "=> UNLESS the user asked for a full briefing: take the ARRIVAL PATH (the short briefing device-sync ends with):"
+    echo "=> UNLESS the user asked for a full briefing: take the ARRIVAL PATH:"
     echo "   read $RC_DOC whole if it is at or under ~40KB; above that read ONLY its current-state portion"
     echo "   (up to its first History/Archive/Closed heading) and REPORT the unread remainder as a number."
     emit_doc_bound "$RC_DOC"
@@ -467,16 +851,49 @@ emit_resume_class() {
     echo "   only what they do not answer."
     echo "   Then offer the full briefing on request (\"brief me\")."
     emit_arrival_build
+    emit_arrival_unrun_tier "$RC_DOC"
     emit_open_facts
   elif [ -z "$RC_REASONS" ]; then
-    echo "SAME-DAY RESUME CANDIDATE — gate clean (0 FINDINGs); ${RC_PROV}; machine stamp matches; single-doc pattern.${RC_BASIS}"
+    echo "SAME-DAY RESUME CANDIDATE — gate clean (0 FINDINGs); ${RC_PROV}; ${RC_WHERE}; single-doc pattern.${RC_BASIS}"
     echo "=> UNLESS the user asked for a full briefing: take the SLIM PATH (analyze-handoff contract):"
     echo "   read $RC_DOC fully, deliver the 3-line summary (last completed / next intended / blocker)"
+    if [ -n "${SAMEDAY_SINCE:-}" ]; then
+      RC_SD_N=$(git rev-list --count "$SAMEDAY_SINCE"..HEAD 2>/dev/null)
+      echo "   ${RC_SD_N} commit(s) landed after $RC_DOC was last written; carry their subjects and any owed-work lines below into the slim briefing's blocker and docket lines (newest first, first 10 shown):"
+      git log -n 10 --format='     %h %s' "$SAMEDAY_SINCE"..HEAD 2>/dev/null
+      [ "${RC_SD_N:-0}" -gt 10 ] && echo "     ... and $((RC_SD_N - 10)) more (git log --oneline ${SAMEDAY_SINCE:0:7}..HEAD)"
+      RC_OWED=$(git log -n 10 --format='%x1f%h%n%b' "$SAMEDAY_SINCE"..HEAD 2>/dev/null | tr -d '\r' | awk '
+        /^\037/ { sha = substr($0, 2); next }
+        {
+          low = tolower($0)
+          if (low ~ /(^|[^a-z])(next session|not re-run|not run|owed|todo|follow-up)([^a-z]|$)/) {
+            line = $0
+            sub(/^[[:space:]]+/, "", line)
+            if (line != "") print "     owed (" sha "): " line
+          }
+        }')
+      if [ -n "$RC_OWED" ]; then
+        echo "   owed-work line(s) from post-handoff commit bodies (carry into blocker and docket):"
+        printf '%s\n' "$RC_OWED"
+      fi
+    fi
     emit_docket_contract "$RC_DOC"
     emit_carry_line
     echo "   Then offer the full briefing on request. Skip the deep content reads (memory/specs/archive)."
   else
     echo "FULL BRIEFING — reason(s): ${RC_REASONS#; }"
+    # The eight-hour cutoff changes the briefing length, not the work due
+    # after it. A FINDING (an offline fetch included) holds the start until
+    # the sources are resolved, and the line says so: silence read as nothing
+    # owed. Under the multi-dev pattern each per-dev handoff can owe a tier.
+    if [ -n "$ARRIVAL" ]; then
+      local held=""
+      [ "${FINDINGS_N:-0}" -eq 0 ] || held=1
+      emit_arrival_unrun_tier "$RC_DOC" "$held"
+      for pd in HANDOFF-*.md; do
+        [ -f "$pd" ] && [ "$pd" != "$RC_DOC" ] && emit_arrival_unrun_tier "$pd" "$held" "$pd"
+      done
+    fi
   fi
 }
 
@@ -823,7 +1240,7 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
     [ -n "${NG_EPOCH:-}" ] && NG_AGE_H=$(( ($(date +%s) - NG_EPOCH) / 3600 ))
     emit_resume_class "$NG_DOC" "$NG_AGE_H" "" \
       "$NG_DOC last modified ${NG_AGE_H:-?}h ago (mtime — no git)" \
-      " Basis: mtime + machine stamp only; no commits-behind check exists without git."
+      " Basis: mtime + machine stamp only; no commits-behind check exists without git." mtime
   fi
   emit_upgrade_status
   emit_rulings
@@ -1108,9 +1525,7 @@ WORKTREE_LINES_N=$(printf '%s\n' "$REPORT" | grep -cE '^(NOTE worktree-|WORKTREE
 count_sibling_lines "$REPORT"
 
 if [ -n "$DOC" ]; then
-  # Git-path inputs to the shared emitter. Age comes from the last COMMIT touching the doc
-  # (reachability, not mtime), and this path adds the one gate the no-git path cannot have:
-  # commits landed after the wrap.
+  # The commit time travels with the handoff. Later commits supply the short formats' lists.
   LAST_DOC_SHA=$(git log -1 --format=%H -- "$DOC" 2>/dev/null)
   DOC_EPOCH=$(git log -1 --format=%ct -- "$DOC" 2>/dev/null)
   BEHIND_N=$(git rev-list --count "${LAST_DOC_SHA:-HEAD}"..HEAD 2>/dev/null)
@@ -1118,19 +1533,18 @@ if [ -n "$DOC" ]; then
   AGE_H=""
   if [ -z "${DOC_EPOCH:-}" ]; then
     GIT_REASONS="$GIT_REASONS; $DOC has no commit history (never committed)"
+  elif [ -z "$(git ls-tree --name-only HEAD -- "$DOC")" ]; then
+    GIT_REASONS="$DOC is absent from HEAD (cannot date this copy)"
   else
     AGE_H=$(( ($(date +%s) - DOC_EPOCH) / 3600 ))
   fi
-  # Under --arrival, commits after the wrap are listed on the ARRIVAL path instead of forcing FULL.
-  # On arrival they are usually other sessions' inbox filings or device-sync's own merge, and the
-  # full briefing would read the same handoff; their subjects are the information it lacks.
   if [ -n "$ARRIVAL" ]; then
     [ "${BEHIND_N:-0}" -gt 0 ] && ARRIVAL_SINCE="$LAST_DOC_SHA"
   else
-    [ "${BEHIND_N:-0}" -gt 3 ] && GIT_REASONS="$GIT_REASONS; $DOC is ${BEHIND_N} commits behind HEAD (work landed after the last wrap)"
+    [ "${BEHIND_N:-0}" -gt 0 ] && SAMEDAY_SINCE="$LAST_DOC_SHA"
   fi
   emit_resume_class "$DOC" "$AGE_H" "$GIT_REASONS" \
-    "last $DOC commit ${AGE_H:-?}h ago; ${BEHIND_N:-0} commit(s) since" ""
+    "last $DOC commit ${AGE_H:-?}h ago; ${BEHIND_N:-0} commit(s) since" "" git
 fi
 
 echo

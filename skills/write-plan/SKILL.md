@@ -15,7 +15,7 @@ Write plans a skilled developer with **zero context for this codebase** could ex
 2. **Scope** — multiple independent subsystems = multiple plans; each plan ships working, verifiable software on its own.
 3. **File map** — list every file created/modified and its single responsibility before cutting tasks. This locks decomposition. Follow the codebase's existing patterns; don't unilaterally restructure.
 4. **Verify loop** — read the project's CLAUDE.md for the house verification commands. Plan steps verify with THE PROJECT'S loop, not a generic one: pytest-style TDD where that's house style; parse-validation + headless runs in Godot projects; the site's own pre-commit gate skill and link-the-changed-page habits in static-site work; `--verify` scripts where they exist. A plan whose verify steps don't match the project's reality will be skipped by its executor.
-5. **Project law** — fold binding rules (branch discipline, no-push, ownership claims, PHI/scope guards, append-only files) into the tasks they constrain, restated inline. The executor must not need to discover them.
+5. **Project law** — fold binding rules (branch discipline, no-push, ownership claims, sensitive-data/scope guards, append-only files) into the tasks they constrain, restated inline. The executor must not need to discover them.
 
 ## Plan header (mandatory)
 
@@ -50,13 +50,13 @@ Each task: 2-5 minute steps, one action per step, checkbox-tracked.
 - [ ] **Step 5: Commit** — `git add <paths> && git commit -m "<message>" -- <paths>`
 ````
 
-**Step 5 names its paths TWICE, and both halves are load-bearing (G#95).** A bare `git commit` commits the whole index, so anything a concurrent session staged between your `add` and your `commit` ships inside your commit — file-proven: with a sibling file staged, the bare form committed **2 files** and left the tree clean, while the `-- <paths>` form committed **1** and left the sibling still staged. The `git add` cannot be dropped in favour of the pathspec alone: a pathspec commit naming an untracked file exits **1** (`did not match any file(s) known to git`), and plan tasks routinely commit newly created files.
+**Step 5 names its paths TWICE, and both halves are load-bearing.** A bare `git commit` commits the whole index, so anything a concurrent session staged between your `add` and your `commit` ships inside your commit — file-proven: with a sibling file staged, the bare form committed **2 files** and left the tree clean, while the `-- <paths>` form committed **1** and left the sibling still staged. The `git add` cannot be dropped in favour of the pathspec alone: a pathspec commit naming an untracked file exits **1** (`did not match any file(s) known to git`), and plan tasks routinely commit newly created files.
 
 **Carve-out — a path with intentional partial staging (`git add -p`) must NOT use the pathspec form.** A pathspec commit re-reads the named path from the **working tree**, not the index: file-proven, with the index holding `v2` and the worktree `v3`, `git commit -- F` committed **v3** and left nothing unstaged, while the bare commit committed **v2**. So for such a path, verify with `git diff --cached --name-only` that the index holds exactly the intended set, then commit bare.
 
 Where the house style isn't test-first (e.g., scene/asset work), steps 1-4 become: make the change → run the project verify loop → check the observable result (named explicitly: which scene, which page, which output line).
 
-**Write-path tasks carry a review-fleet step.** If a task decides what gets *written / filed / matched / registered* (a matcher, a registration/attribution gate, a foundational constant other code reads), add an explicit verification step before its commit step that dispatches the **write-path review fleet** (orchestrate's hardened contract). A green per-task test proves the data layer, not single-pass correctness — the fleet is the step that catches the mis-write. Run its adversarial pass on a different model than wrote the code where possible.
+**Write-path tasks carry an independent review and mis-write check.** If a task decides what gets *written / filed / matched / registered* (a matcher, a registration/attribution gate, a foundational constant other code reads), add an explicit verification step before its commit step that reproduces the specific mis-write, mutation-tests its guard (both directions), and runs **independent review** on the current review ladder: a review of the diff by an external second-opinion tool where your setup has one (on a different model than wrote the code where available), falling back to a read-only reviewer pass (`lean-reader`) or a recorded review-debt entry when that tool cannot answer; reserve orchestrate's full write-path review fleet as an optional escalation for unhedged contract or safety surfaces. A green per-task test proves the data layer, not single-pass correctness.
 
 ## No placeholders — these are plan failures
 
@@ -77,7 +77,7 @@ For a plan of more than a couple of small tasks, if your setup has an external s
 2. **Placeholder scan** — patterns above.
 3. **Consistency** — names/signatures match across tasks; verify commands actually exist in this repo.
 4. **Law check** — no task instructs something a project rule forbids.
-5. **Write-path check** — every task that decides what gets *written / filed / matched / registered* carries its review-fleet step; a missing one is a plan failure.
+5. **Write-path check** — every task that decides what gets *written / filed / matched / registered* carries its mis-write reproduction, guard mutation check, and independent review step on the current ladder; a missing one is a plan failure.
 
 ## Hand off
 

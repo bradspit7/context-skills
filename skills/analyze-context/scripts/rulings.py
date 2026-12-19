@@ -193,8 +193,9 @@ BLAME_TIMEOUT = 20     # seconds for one file's git blame (the undated-ruling da
 
 # The do-not-re verbs are the ones that re-OPEN A DECISION. 're-file', 're-open' and 're-research'
 # are not among them: measured over six projects' dockets they were operational guards (a billing
-# re-submission, a duplicate row, a closed search) in 18 of 19 lines, two of which printed patient
-# surnames into every briefing. An owner ruling phrased with one of them is still found by its
+# re-submission, a duplicate row, a closed search) in 18 of 19 lines, two of which printed people's
+# surnames (from a project that handles sensitive personal data) into every briefing. An owner
+# ruling phrased with one of them is still found by its
 # owner-ruling marker, its section heading or its label.
 _BASE = r"(?:propose|raise|ask|litigate|suggest|pitch|apply|surface)"
 _ING = r"(?:proposing|raising|asking|litigating|suggesting|pitching|applying|surfacing)"

@@ -322,7 +322,9 @@ fi
 #    Listed: the selftests that need no private setup, leave nothing behind (their
 #    fixtures live in a temp folder they remove) and finished in under 10 s when timed
 #    on a Windows desktop (2026-12-19: check-harness-scripts 1.4 s, compare-choices 0.4 s,
-#    rotate-handoff 0.3 s, rotate-docket 6.2 s, docket_corpus 4.3 s).
+#    rotate-handoff 0.3 s, rotate-docket 6.2 s, docket_corpus 4.3 s; in a clean clone of the
+#    merged tree: line-ending-profile 1 s, harden-fragment-css 0 s, merge-audit 1 s,
+#    section-options-compare 7 s, site-tools-line 5 s, sitetools 1 s).
 #    A listed script that is no longer tracked FAILS: a rename must not drop coverage
 #    silently. A tracked script that defines --selftest but is in neither list prints an
 #    UNCLASSIFIED line, so a new selftest is never silently unrun. The scan reads the
@@ -333,10 +335,17 @@ skills/design-variants/scripts/compare-choices.py
 skills/update-context/scripts/rotate-handoff.py
 skills/update-context/scripts/rotate-docket.py
 skills/analyze-context/scripts/docket_corpus.py
+scripts/line-ending-profile.py
+site-tools/harden-fragment-css.py
+site-tools/merge-audit.py
+site-tools/section-options-compare.py
+site-tools/site-tools-line.py
+site-tools/sitetools.py
 '
 # Not run here, each with its reason (path, then the reason):
 SELFTESTS_EXCLUDED='
 skills/analyze-context/scripts/deploy-parity.py  30 s when timed; starts local HTTP servers and real git repos
+site-tools/section-options-portsim.py  10 s when timed; its mutation battery in site-tools/tests/ covers it
 '
 for f in $SELFTESTS; do
   if ! printf '%s\n' "$TRACKED" | grep -qxF -- "$f"; then

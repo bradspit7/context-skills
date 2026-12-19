@@ -214,7 +214,7 @@ THE MANIFEST (JSON). Relative paths resolve against the manifest's own folder.
          {"c": "4", "kind": "url", "name": "Dev build", "text": "...",
           "url": "http://127.0.0.1:5174/"},
          {"c": "5", "kind": "folder", "name": "Codex's take", "text": "...",
-          "folder": "C:/Users/me/.claude/run/codex/pages/<key>/site",
+          "folder": "~/.claude/run/codex/pages/<key>/site",
           "map": {"/book": "book.html"}, "codex_call": "20261030-120000-abc123"}]}]
   }
 
@@ -2261,7 +2261,7 @@ PAGE_CSS = THEME_CSS + """
     .cname { flex:0 1 auto; font-size:14px; }
     .cnum { min-width:24px; height:24px; font-size:12px; }
     .tag { font-size:10px; }
-    /* "Your pick" on the list would add a line and push This one down under his cursor: the radio turns to a tick
+    /* "Your pick" on the list would add a line and push This one down under the user's cursor: the radio turns to a tick
        and the words stay for a screen reader, with "You picked Choice n." under the button. */
     .mine { position:absolute; width:1px; height:1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
     .choice.is-picked .radio, .choice.is-picked[aria-pressed="true"] .radio { width:8px; height:13px; margin-left:3px; border:solid var(--accent); border-width:0 2px 2px 0; border-radius:0; transform:rotate(40deg) translate(-1px, -1px); }
@@ -2400,7 +2400,7 @@ PAGE_JS = r"""
         if (again) { again = false; send(); } else { reached(ok); }
       });
   }
-  /* His comments, {decision id: {choice id: {text, name}}}: a comment belongs to its option under that name, as a pick does. */
+  /* The user's comments, {decision id: {choice id: {text, name}}}: a comment belongs to its option under that name, as a pick does. */
   function saidOn(d, c) { var e = said[d.id] && said[d.id][c.c]; return e && e.name === c.name && typeof e.text === "string" ? e.text : ""; }
   function keepSaid() { try { localStorage.setItem(SAID, JSON.stringify(said)); saidUnkept = false; } catch (e) { saidUnkept = true; } }
   function saidBody() {
@@ -2475,7 +2475,7 @@ PAGE_JS = r"""
   }
 
   D.forEach(function (d) {
-    /* A desktop window opens on the first desktop width: that is the view he came for. */
+    /* A desktop window opens on the first desktop width: that is the view the user came for. */
     var wideFirst = d.widths.map(function (w) { return w.w > 600; }).indexOf(true);
     var st = { c: d.choices[0].c, p: 0, w: fitted() && wideFirst > 0 ? wideFirst : 0, y: null };
     var sec = el("section", { "class": "dec", id: "d-" + d.id });
@@ -2748,7 +2748,7 @@ PAGE_JS = r"""
     } else { shown(); }
   });
   renderBar();
-  /* What the server holds wins, except on a decision he has picked since asking: that click is newer. A pick
+  /* What the server holds wins, except on a decision the user has picked since asking: that click is newer. A pick
      only this browser holds is kept, and the bar says Claude has not got it. */
   function hear(held) {
     var any = false, onlyHere = false;
@@ -2759,7 +2759,7 @@ PAGE_JS = r"""
         if (p) { picks[d.id] = p.choice_id; any = true; } else if (picks[d.id]) { onlyHere = true; }
       });
       save(); renderBar();
-      /* As for picks: what the server holds wins, except on an option he has typed in since asking. */
+      /* As for picks: what the server holds wins, except on an option the user has typed in since asking. */
       D.forEach(function (d) {
         d.choices.forEach(function (c) {
           if (sayTouched[d.id + "\n" + c.c]) return;
@@ -2775,10 +2775,10 @@ PAGE_JS = r"""
     if (waiting) { waiting = false; send(); } else if (onlyHere) reached(false); else if (any) reached(true);
   }
   /* Each save sends all of this tab's picks (and all its comments), so a tab holding older ones put back a pick
-     another tab of this browser had undone, as his answer (2026-11-11 review). What another tab saved is read back in
+     another tab of this browser had undone, as the user's answer (2026-11-11 review). What another tab saved is read back in
      as it lands, and again when this tab is shown, so no tab sends older than the browser last saved. A second
      browser or device keeps storage of its own, which this cannot see. Two things it protects: what it reads
-     before this tab's first GET has answered counts as his own edit (touched), so that older answer cannot put back
+     before this tab's first GET has answered counts as the user's own edit (touched), so that older answer cannot put back
      what another tab changed meanwhile; and picks or comments this tab could not store are kept, not replaced by
      the older ones storage still holds. */
   function reread() {
@@ -2882,7 +2882,7 @@ REVIEW_CSS = THEME_CSS + """
   a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 """
 REVIEW_NOTE = ("For a session checking the options: every option by name, each with the page its own tab opens. "
-               "Nothing here picks. The owner picks on the comparison page.")
+               "Nothing here picks. The user picks on the comparison page.")
 
 
 def build_review_page(m):
@@ -3570,7 +3570,7 @@ def main(argv=None):
     c = sub.add_parser("check", help="validate the manifest (--live: and GET every URL)")
     c.add_argument("manifest")
     c.add_argument("--live", action="store_true")
-    k = sub.add_parser("picks", help="print the owner's picks, one line per decision")
+    k = sub.add_parser("picks", help="print the user's picks, one line per decision")
     k.add_argument("manifest")
     try:
         args = ap.parse_args(argv)

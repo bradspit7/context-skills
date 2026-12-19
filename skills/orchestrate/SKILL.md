@@ -31,7 +31,7 @@ A context monitor hook can say this at a session's first prompt, and again after
   analysis job (trace how something works, analyze logs or records, draft tests, public research,
   challenge a plan or diagnosis) goes there in the background and comes back answer first, then its
   evidence (every file and line it opened, every command and its result, what it could not check),
-  so you open only the lines you act on. Hard limits come first: a job that needs a browser, the
+  so you open only the lines you act on and spend fewer of your own tokens at the same quality. Hard limits come first: a job that needs a browser, the
   user's sign-ins, a connector or the user mid-job, or that writes instruction, memory or skill text,
   or touches personal data, money or keys, stays here. Record whether each answer was used as is,
   corrected in a minor way, corrected in a serious way, or rejected, or the table never learns.

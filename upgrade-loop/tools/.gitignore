@@ -1,0 +1,4 @@
+# Digests written beside the extractors: they quote what the user typed.
+extracts/
+skill-traces/
+__pycache__/

@@ -1,0 +1,5 @@
+# Written by the engine when it loads the mod from a folder it lays types in.
+.claude-plugin/types/
+# Made by preview/build.mjs.
+preview/palettes.html
+preview/rows.html

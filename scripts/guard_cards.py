@@ -2443,8 +2443,8 @@ HINTS = {
     "open-write-inline": (
         "`open(..., \"w\")` empties the file before the argument of its `.write(...)` is "
         "computed, so an error in that expression leaves the file at 0 bytes. Compute the data "
-        "into a name first (`data = ...`, then `open(p, \"w\").write(data)`), or write through "
-        "`transcript-mining/atomic_write.py`."),
+        "into a name first (`data = ...`, then `open(p, \"w\").write(data)`), or write to a "
+        "temporary file and rename it over the target."),
     "conflict-marker-commit": (
         "Staged changes contain git conflict markers (%s). Resolve the conflict markers, "
         "re-stage the file(s) in a call of its own, and re-check the staged diff before "

@@ -41,7 +41,8 @@ merge into yours: every hook below, with its event and matcher.
   command, the prompt or the file. `$CLAUDE_RULE_EVENTS_DIR` moves it (tests use this).
 - **A deny never teaches its own bypass.** Where an override exists, the deny reason does not
   name it. An override is always logged as action `override`.
-- The scripts are ASCII-only, reconfigure stdout and stderr to UTF-8 (a Windows console is
+- The scripts are ASCII-only except a few comment and display characters in
+  `skill-redirect-guard.py` and `statusline.py`, reconfigure stdout and stderr to UTF-8 (a Windows console is
   cp1252), and are run by `python`, never by bare `python3`: on Windows, `python3` is a
   Microsoft Store stub that opens the Store.
 
@@ -52,8 +53,10 @@ merge into yours: every hook below, with its event and matcher.
    `~/.claude/settings.json`. Keep the hooks whose scripts you installed. The example also
    wires hooks from other parts of this repo, at the paths they install to:
    `recall-layer/hooks/fts-recall.py` and `fts-refresh.py` (`~/.claude/hooks/`),
-   `skills/reflect-upgrades/hooks/upgrade-reflection-nudge.py`, and the Codex helpers in this
-   folder (`codex-*`, `compare-picks-hook.py`, `gsc-regexfilter-guard.py`).
+   `skills/reflect-upgrades/hooks/upgrade-reflection-nudge.py`, the Codex hooks in this folder
+   (`codex-mcp-guard.py`, `codex-triggers-hook.py`; described in `codex/README.md`), the
+   design-comparison picks hook (`compare-picks-hook.py`; see `skills/design-variants/SKILL.md`),
+   and the search-console guard (`gsc-regexfilter-guard.py`, below).
 3. If you guard an MCP server, copy `mcp-read-allowlist.example.json` to
    `~/.claude/mcp-read-allowlist.json` and edit it. Put the same server names in
    `mcp-read-allowlist-guard.py`'s `MATCHER` and in the settings matcher (see that guard below).
@@ -209,6 +212,23 @@ The shell cards, in registry order:
   `python $HOME/.claude/mcp-owner-grants.py add <tool>` in their own terminal. To allow it
   everywhere, check that it cannot write or spend, then add it to the committed list.
 
+### gsc-regexfilter-guard.py
+
+- **Trap:** a common Search Console MCP server advertises a `regexFilter` argument on
+  `search_analytics` but never applies it. It returns the property's UNFILTERED top rows with
+  success, so an empty local match reads as "no demand". Separately, sessions send a
+  `sc-domain:` property where the account holds a URL-prefix property (or the reverse), which
+  fails on permissions.
+- **Event and matcher:** PreToolUse, an anchored matcher reaching the property tools of any
+  server whose name contains a `gsc` or `searchconsole` token (a token, not a substring, so
+  `gscraper` is not caught).
+- **Denies** a `search_analytics` call with a non-empty `regexFilter` (whitespace included;
+  empty, null and absent pass), and a `search_analytics`, `enhanced_search_analytics` or
+  `index_inspect` call whose `siteUrl` names a domain you mapped in the script's
+  `DOMAIN_PROPERTIES` with the wrong property form, or carries stray whitespace or a malformed
+  `https://sc-domain:` prefix. Unmapped domains pass unchanged.
+- Fails OPEN on bad input; each deny logs one metadata-only rule event.
+
 ## Hints (advise only)
 
 ### context-nudge.py
@@ -268,6 +288,9 @@ The shell cards, in registry order:
   turns the value into a mapping. Either way the skill or agent stops being discovered.
 - **Advises:** exit 2 feeds the finding back to the model at once. The write has already
   happened, so it cannot block it.
+- **Rule files:** files under `~/.claude/rules/` are held to the rule-file checks. Set
+  `CLAUDE_RULES_MIRROR` to the folders (separated by the OS path separator) where you mirror
+  them in a tooling repo, and those count too.
 
 ## Logs and tools
 

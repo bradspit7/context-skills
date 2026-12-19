@@ -7,7 +7,7 @@ into a nested mapping -- both break skill/agent discovery. Scope: markdown
 under .claude/skills/, .claude/agents/, .claude/commands/, the per-project
 memory dirs .claude/projects/<proj>/memory/ (any depth; the substring check
 also covers the global ~/.claude/ trees), and user-level rule files
-(.claude/rules/ live, claude-infra/rules/ mirror; U4), whose `paths` value must be
+(.claude/rules/ live, plus any mirror named in CLAUDE_RULES_MIRROR; U4), whose `paths` value must be
 a string or a list of strings. Memory fact files carry the same
 name/description frontmatter as skills, so the colon trap applies identically.
 
@@ -48,11 +48,26 @@ file someone asked about by name. Classification is by the file's ABSOLUTE
 path, so a relative argument lands in the right tree. Inside the hook's trees
 the hook's rules apply unchanged; outside them frontmatter is optional (linted
 when a '---' block is present), except that a file named SKILL.md is held to
-the skill rule wherever it lives (the claude-infra/skills/ mirror and a public
+the skill rule wherever it lives (a skills mirror in a tooling repo and a public
 skills repo are SKILL.md files outside .claude/skills/).
+
+CLAUDE_RULES_MIRROR: optional list of folders (separated by the OS path separator)
+that mirror ~/.claude/rules/ in a tooling repo, e.g. ~/projects/tooling/rules. Files
+under them are linted as rule files. Unset means only ~/.claude/rules/ counts.
 """
 import os
 import sys
+
+
+def _rules_mirrors():
+    """Folders named in CLAUDE_RULES_MIRROR, normalised like the paths they are compared with."""
+    raw = os.environ.get("CLAUDE_RULES_MIRROR", "")
+    out = []
+    for part in raw.split(os.pathsep):
+        part = part.strip()
+        if part:
+            out.append(os.path.abspath(os.path.expanduser(part)).replace("\\", "/").rstrip("/").lower())
+    return out
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -85,11 +100,12 @@ def scope(low):
     # frontmatter (like commands) -- the MEMORY.md index and any plain note
     # legitimately have none; lint only when a '---' block is present.
     in_memory = "/.claude/projects/" in low and "/memory/" in low
-    # U4: user-level rule files, live (~/.claude/rules/) and mirror (claude-infra/rules/).
+    # U4: user-level rule files, live (~/.claude/rules/) and any mirror in CLAUDE_RULES_MIRROR.
     # Optional frontmatter (a rule without one loads unconditionally, by design); but a
     # MALFORMED block means the harness cannot read its paths: list, so the rule would
     # silently load in every session of every project.
-    in_rules = "/.claude/rules/" in low or "/claude-infra/rules/" in low
+    in_rules = "/.claude/rules/" in low or any(
+        low.startswith(m + "/") for m in _rules_mirrors())
     return in_skills, in_agents, in_commands, in_memory, in_rules
 
 

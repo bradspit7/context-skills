@@ -1,0 +1,339 @@
+{
+ "spec": "site-tools/README.md",
+ "_example": "An example roster. List YOUR website projects under projects (key: the main checkout's folder name; path: its absolute path), and your own shared-but-not-yet-moved files under pending and deliberate local copies under accepted_local. See site-tools/README.md.",
+ "projects": {
+  "example-site": {
+   "path": "/path/to/projects/example-site"
+  },
+  "example-shop": {
+   "path": "/path/to/projects/example-shop"
+  },
+  "example-blog": {
+   "path": "/path/to/projects/example-blog"
+  }
+ },
+ "tool_dirs": [
+  ".claude/hooks",
+  ".claude/workflows",
+  ".claude/skills",
+  ".claude/agents",
+  ".claude/commands",
+  "scripts",
+  ".githooks"
+ ],
+ "exclude": {
+  "parts": [
+   "sandbox",
+   "archive",
+   "fixtures",
+   "__pycache__"
+  ],
+  "prefixes": [
+   "scripts/staged-other/"
+  ]
+ },
+ "tools": {
+  "section-options": {
+   "kind": "workflow",
+   "name": "section-options",
+   "files": [
+    "workflows/section-options.js",
+    "harden-fragment-css.py",
+    "section-options-measure.py",
+    "section-options-portsim.py",
+    "section-options-compare.py",
+    "sitebrowser.py"
+   ],
+   "replaces": [
+    ".claude/workflows/section-options.js",
+    "scripts/harden-fragment-css.py",
+    "scripts/section-options-measure.py",
+    "scripts/section-options-portsim.py",
+    "scripts/test-section-options-measure-mutations.py",
+    "scripts/test-section-options-mutations.py",
+    "scripts/test-section-options-portsim-mutations.py"
+   ],
+   "config": {
+    "design_context": {
+     "type": "object",
+     "required": true,
+     "keys": {
+      "design_system": {
+       "type": "string",
+       "required": true
+      },
+      "visual_prefs": {
+       "type": "string",
+       "required": true
+      },
+      "voice": {
+       "type": "string",
+       "required": true
+      },
+      "product": {
+       "type": "string"
+      },
+      "design_md": {
+       "type": "string"
+      },
+      "impeccable": {
+       "type": "string"
+      },
+      "craft_floor": {
+       "type": "string"
+      },
+      "critical_rule": {
+       "type": "object",
+       "keys": {
+        "label": {
+         "type": "string",
+         "required": true
+        },
+        "what": {
+         "type": "string",
+         "required": true
+        }
+       }
+      },
+      "visual_prefs_inline": {
+       "type": "string"
+      },
+      "design_rules_hint": {
+       "type": "string"
+      },
+      "contrast_note": {
+       "type": "string"
+      },
+      "rhythm_note": {
+       "type": "string"
+      }
+     }
+    },
+    "regulated": {
+     "type": "object",
+     "keys": {
+      "page_kind": {
+       "type": "string",
+       "required": true
+      },
+      "scope_files": {
+       "type": "array",
+       "required": true,
+       "items": {
+        "type": "string"
+       }
+      },
+      "canon": {
+       "type": "string"
+      },
+      "rules": {
+       "type": "string"
+      },
+      "precedence": {
+       "type": "string"
+      },
+      "services_owner": {
+       "type": "string"
+      }
+     }
+    },
+    "css_links": {
+     "type": "array",
+     "required": true,
+     "items": {
+      "type": "string"
+     }
+    },
+    "in_article": {
+     "type": "object",
+     "keys": {
+      "prefix": {
+       "type": "string",
+       "required": true
+      },
+      "chain": {
+       "type": "array",
+       "required": true,
+       "items": {
+        "type": "string"
+       }
+      },
+      "note": {
+       "type": "string"
+      }
+     }
+    },
+    "port_wraps": {
+     "type": "map",
+     "values": {
+      "type": "object",
+      "keys": {
+       "host": {
+        "type": "string",
+        "required": true
+       },
+       "add": {
+        "type": "string",
+        "required": true
+       },
+       "main": {
+        "type": "string",
+        "required": true
+       },
+       "sheet": {
+        "type": "string",
+        "required": true
+       },
+       "outer": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "remove": {
+        "type": "string"
+       },
+       "note": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "cta": {
+     "type": "object",
+     "keys": {
+      "callback_selector": {
+       "type": "string"
+      },
+      "callback_name": {
+       "type": "string"
+      },
+      "call_name": {
+       "type": "string"
+      },
+      "callback_words": {
+       "type": "string"
+      },
+      "skip_words": {
+       "type": "string"
+      }
+     }
+    },
+    "locked": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "keys": {
+       "label": {
+        "type": "string",
+        "required": true
+       },
+       "pattern": {
+        "type": "string",
+        "required": true
+       }
+      }
+     }
+    },
+    "reveal": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "wildcard": {
+     "type": "object",
+     "keys": {
+      "house": {
+       "type": "string",
+       "required": true
+      },
+      "palette": {
+       "type": "string",
+       "required": true
+      },
+      "palette_mode": {
+       "type": "string"
+      },
+      "palette_tokens": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "compare_port": {
+     "type": "number"
+    }
+   }
+  }
+ },
+ "pending": [
+  ".claude/agents/human-voice-reviewer.md",
+  ".claude/hooks/build-script-guard.py",
+  ".claude/hooks/date-bomb-check.py",
+  ".claude/hooks/file-edit-guard.py",
+  ".claude/hooks/guard-selftest-check.py",
+  ".claude/hooks/yaml-frontmatter-lint.py",
+  ".claude/skills/parity-guard/SKILL.md",
+  ".claude/skills/progress-report/SKILL.md",
+  ".claude/skills/ship-check/SKILL.md",
+  ".claude/workflows/adversarial-audit-fanout.js",
+  ".claude/workflows/docket-prioritization.js",
+  ".claude/workflows/verify-then-challenge.js",
+  ".githooks/pre-commit",
+  "scripts/check-docket-decay.py",
+  "scripts/check-faq-schema.py",
+  "scripts/check-font-links.py",
+  "scripts/check-form-wiring.py",
+  "scripts/check-fragment-resolution.py",
+  "scripts/check-heading-outline.py",
+  "scripts/check-hours-consistency.py",
+  "scripts/check-jsonld-entities.py",
+  "scripts/check-meta-pixel.py",
+  "scripts/check-noscript-fallback.py",
+  "scripts/check-orphan-pages.py",
+  "scripts/check-production-zombies.py",
+  "scripts/check-rejected-copy.py",
+  "scripts/check-row-premises.py",
+  "scripts/check-shipped-not-flipped.py",
+  "scripts/check-sitemap-lastmod.py",
+  "scripts/check-url-integrity.py",
+  "scripts/check-us-spelling.py",
+  "scripts/gsc-pulse.py",
+  "scripts/mutation_restore.py",
+  "scripts/preview-sandbox.py",
+  "scripts/preview.py",
+  "scripts/render-diff.py",
+  "scripts/site-find.py",
+  "scripts/site_root.py",
+  "scripts/site_url.py",
+  "scripts/snapshot-dns-zone.py",
+  "scripts/test-guard-selftest-check-mutations.py",
+  "scripts/test-hours-consistency-mutation.py",
+  "scripts/test-rejected-copy-mutation.py",
+  "scripts/test-url-integrity-mutation.py"
+ ],
+ "accepted_local": [
+  {
+   "path": ".claude/workflows/README.md",
+   "reason": "each project's notes on its workflows; the shared workflows' docs move central with them"
+  },
+  {
+   "path": "scripts/migrate-url-form.py",
+   "reason": "a finished one-off URL-form migration, kept as a record"
+  },
+  {
+   "path": "scripts/populate-site.py",
+   "reason": "the founding capture of the project's site, kept as a record"
+  },
+  {
+   "path": "scripts/shipped-not-flipped-allow.txt",
+   "reason": "project data: that project's allowlist for check-shipped-not-flipped.py"
+  }
+ ]
+}

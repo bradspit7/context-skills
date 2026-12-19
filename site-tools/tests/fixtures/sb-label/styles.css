@@ -1,0 +1,8 @@
+/* A synthetic sitewide sheet for the sb-label fixture: it styles .sb-label sitewide (the incident) and no
+   .sb-label-* class, plus unrelated rules so the sheet is a real sheet. */
+body{margin:0;font-family:sans-serif}
+.sb-label{font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.sb-row--highlight .sb-label{color:#333}
+@media (max-width:720px){.sb-label{display:block}}
+.btn-solid{padding:10px 18px}
+.section.light{background:#fff}

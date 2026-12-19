@@ -99,7 +99,7 @@ give the verifier sanctioned file access and let them be judged instead of defer
   the window closes; only a run that omits the override lands on Opus. Re-point pinned runs at Opus
   when the window ends. `verifyModel:'fable'` is **EXPERIMENTAL for this recipe** — Fable's measured
   strength is large-surface enumeration verified by Opus; Fable as the *sole binding* verifier here
-  is not yet validated against an Opus baseline (see `trials/`). **Never** route a security-flavored
+  is not yet validated against an Opus baseline (see the central tooling repo's trial records, not published). **Never** route a security-flavored
   `verifyTask` to Fable — its cyber classifier false-positive-refuses even defensive prompts, and a
   refused verifier is a coverage hole, not a pass.
 - `cap:0` is a legitimate dry run: the scout phase prices "how much premium work is left" for free.
@@ -153,8 +153,8 @@ carried an inline copy that drifted and shipped real defects — hence: one sour
 - **`agentType:'Explore'` silently pins its own model** (measured: Explore → Haiku 4.5), so the
   explicit `model:'sonnet'` on scouts is load-bearing — never rely on session-model inheritance
   under a custom agentType. Check the run's per-agent `model` field when auditing.
-- **Keep premium off file I/O — but the default verify agent is NOT tool-free (measured 2026-07-10,**
-  `trials/2026-07-10-scout-then-verify-fable-vs-opus.md`**).** In this runtime the default verify
+- **Keep premium off file I/O — but the default verify agent is NOT tool-free (measured 2026-07-10**
+  **in the central tooling repo's trial records, not published).** In this runtime the default verify
   agent has Read/Grep and WILL re-read source if the evidence is thin, which erodes the rationing
   benefit and can mislead it (an Opus verifier false-refuted a real finding when its own grep came
   back empty). So the lever is upstream: make the scout's `evidence` self-contained (locator +

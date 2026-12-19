@@ -8,14 +8,14 @@ tooling repo's `claude-infra/scripts/`).
 
 The three copies are live `~/.claude/skills/`, a private mirror in the central tooling repo, and
 the public repo. The engine finds the repos through environment variables, each with a neutral
-default and each overridable per run with the matching `--*-root` flag:
+default. Per-run flags exist too: `--public-root` takes the public repo's `skills/` folder (not the repo root), and `--central-root` moves the pair table only, not the mirror:
 
 | Variable | Meaning | Default |
 |---|---|---|
 | `SYNC_SKILLS_CENTRAL_ROOT` | the central tooling repo (private) | `~/projects/central-tooling` |
 | `SYNC_SKILLS_MIRROR_ROOT` | the mirror's skills dir | `<central>/claude-infra/skills` |
 | `SYNC_SKILLS_PUBLIC_ROOT` | the public repo's root (skills in `skills/`, published commands in `project-scans/commands/`) | `~/projects/context-skills` |
-| `SYNC_SKILLS_CATALOG_ROOT` | the catalog (pair and watched legs) | `~/.claude/catalog` |
+| `SYNC_SKILLS_CATALOG_ROOT` | the catalog (pair leg; the watched leg is always `~/.claude/catalog/Workflow-recipes` unless `--watched-json`) | `~/.claude/catalog` |
 
 The publish denylist (`sync-skills-denylist.txt`) and the sanction record
 (`sync-skills-sanctions.json`) live in the mirror's sibling `scripts/` dir. Start the denylist

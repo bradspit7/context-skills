@@ -134,7 +134,8 @@ HOME = Path.home()
 #   SYNC_SKILLS_PUBLIC_ROOT   the public repo's ROOT: default ~/projects/context-skills (skills
 #                             are read from <public>/skills, published commands from
 #                             <public>/project-scans/commands)
-#   SYNC_SKILLS_CATALOG_ROOT  the catalog (pair and watched legs): default ~/.claude/catalog
+#   SYNC_SKILLS_CATALOG_ROOT  the catalog (pair leg only; the watched leg is always
+#                             ~/.claude/catalog/Workflow-recipes unless --watched-json): default ~/.claude/catalog
 # Example (bash):
 #   export SYNC_SKILLS_CENTRAL_ROOT="$HOME/projects/central-tooling"
 #   export SYNC_SKILLS_PUBLIC_ROOT="$HOME/projects/context-skills"

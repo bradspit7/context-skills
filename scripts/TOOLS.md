@@ -9,7 +9,7 @@ Everything here needs **Python 3.10 or later** (`python`, never bare `python3` o
 name opens the Microsoft Store stub) and, for most tools, **git** on `PATH`. Every CLI reconfigures
 its output to UTF-8, so a Windows console in cp1252 cannot crash it on a non-ASCII name.
 
-Configuration in one place (each tool also takes a flag that overrides it per run):
+Configuration in one place (most of these also have a per-run flag; `CLAUDE_TIER_JOBS`, `CLAUDE_HEADROOM_SETTINGS` and `SESSION_TITLE_HOSTS` do not):
 
 | Variable | Tool | Meaning | Default |
 |---|---|---|---|

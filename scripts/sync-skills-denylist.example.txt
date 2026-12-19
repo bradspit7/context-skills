@@ -10,7 +10,7 @@
 # Opus ...) do not belong here.
 
 # project codenames -- distinctive tokens only. A common word used as a project name
-# ("books", "incremental") would match everywhere as a bare word: catch it through its
+# (a project named after a common word, e.g. "notes" or "tools") would match everywhere as a bare word: catch it through its
 # private path form in the next section instead.
 your-project
 YourProject

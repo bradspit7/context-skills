@@ -280,11 +280,29 @@ def norm_cwd(p):
 # Explicit canonical mappings ONLY for historical external worktree folders that have been
 # deleted from disk and do not sit inside a live repository's directory tree. Never strip
 # `*-wt-*` or prefixes by string rule: unrelated repositories can share those shapes.
-HISTORICAL_GONE_WORKTREES = {
-    "c:/claude projects/cu-battery-named-rows": "c:/claude projects/claude upgrades",
-    "c:/claude projects/cu-start-fresh": "c:/claude projects/claude upgrades",
-    "c:/claude projects/limitless-dec-posts": "c:/claude projects/limitless",
-}
+# Set UPGRADE_LEDGER_GONE_WORKTREES to a JSON file holding {"<gone worktree folder>": "<the repo
+# folder it belonged to>"}, for example {"~/projects/myrepo-old-topic": "~/projects/myrepo"}.
+# Unset means no mappings. A file that cannot be read is reported on stderr and ignored.
+def _load_gone_worktrees():
+    path = os.environ.get("UPGRADE_LEDGER_GONE_WORKTREES", "").strip()
+    if not path:
+        return {}
+    import json
+    try:
+        with open(os.path.expanduser(path), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as e:
+        print("upgrade-ledger: UPGRADE_LEDGER_GONE_WORKTREES not read (%s); no mappings used" % e,
+              file=sys.stderr)
+        return {}
+    if not isinstance(data, dict):
+        print("upgrade-ledger: UPGRADE_LEDGER_GONE_WORKTREES is not a JSON object; no mappings used",
+              file=sys.stderr)
+        return {}
+    return {norm_cwd(os.path.expanduser(k)): norm_cwd(os.path.expanduser(v)) for k, v in data.items()}
+
+
+HISTORICAL_GONE_WORKTREES = _load_gone_worktrees()
 
 
 def _find_git_marker_ancestor(dir_path):

@@ -20,7 +20,7 @@ project's safety rules. Write every brief from the template in
 
 `model: inherit` keeps the session's model: an agent type can pin its own model and silently
 override the session's (see `global/platform-traps.md`), so set `model` per call when the tier
-matters. The `mcp__c965d62d-...` entry in `lean-browser`'s tools is the Microsoft 365 connector's
+matters. The `mcp__<microsoft-365-connector-id>` entry in `lean-browser`'s tools is the Microsoft 365 connector's
 server name as it appears in one desktop-app install; replace it with your own connector's name.
 
 **Install:** copy the three files to `~/.claude/agents/`. A new agent file may not be found by a

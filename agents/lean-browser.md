@@ -1,7 +1,7 @@
 ---
 name: lean-browser
 description: Helper for one bounded job that needs a browser or Microsoft 365 - Claude in Chrome, the built-in browser, Playwright and the Microsoft 365 connector, on top of lean-builder's file and shell tools. Starts WITHOUT the user's CLAUDE.md files (omitClaudeMd), so the account rules in its body and the brief are all it has. Pick lean-builder when the job needs none of those tools.
-tools: Read, Grep, Glob, Edit, Write, Bash, PowerShell, ToolSearch, mcp__claude-in-chrome, mcp__Claude_Browser, mcp__plugin_playwright_playwright, mcp__c965d62d-65ee-452c-8ad6-568d0a5d6dcf
+tools: Read, Grep, Glob, Edit, Write, Bash, PowerShell, ToolSearch, mcp__claude-in-chrome, mcp__Claude_Browser, mcp__plugin_playwright_playwright, mcp__<microsoft-365-connector-id>
 model: inherit
 omitClaudeMd: true
 ---

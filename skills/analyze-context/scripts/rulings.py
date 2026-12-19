@@ -4,7 +4,7 @@
 WHY
     A briefing is built from current state. A killed option has no row, no status and no artifact
     of its own -- it is a sentence inside some other row -- so once that sentence is buried or
-    deleted the briefing is accurate and the session asks the owner a question he already
+    deleted the briefing is accurate and the session asks the user a question they already
     answered. Measured: a docket row rewritten from NEW to BUILT dropped the block that said both
     remaining options were dead (confirmed by the owner), and the next morning's session proposed
     both options back to the owner, one of them twice. This prints the rulings mechanically, and
@@ -94,8 +94,8 @@ both directions for every marker alternative, tests/mutations/rulings.py kills e
     owner-ruling     'OWNER RULED|RULING|DECLINED|CONFIRMED|RATIFIED [(x)] <date>'; '[OWNER RULING]';
                      'RULED [+ EXECUTED] <date>'; a sentence-initial 'Owner ruling.' / 'Owner ruling,';
                      'by|per|on (the) owner('s) ruling'; 'owner(-)ruled|ruling|ratified [(x)] <date>';
-                     'owner declined' / 'declined by the owner'; 'user declined'; 'he (has)
-                     (explicitly) declined'; 'confirmed (dead) by the owner'; 'SHELVED ... (owner)';
+                     'owner declined' / 'declined by the owner'; 'user declined'; a pronoun (he,
+                     she or they) + '(has|have) (explicitly) declined'; 'confirmed (dead) by the owner'; 'SHELVED ... (owner)';
                      'policy ADOPTED'; in a memory index only, 'MM-DD owner ruling'. A dated form takes
                      a colon, parenthesis or dash before its date.
     voided-by-owner  'VOIDED ... owner' inside one clause
@@ -115,7 +115,7 @@ both directions for every marker alternative, tests/mutations/rulings.py kills e
                      titles ONE ruling: a list is read from that title only, never from its narrative
     NOT markers: a bare no-entry sign, 'killed', 'REFUTED', 'ruled out' in prose, 'verbatim',
     'OWNER DECISION', an undated capital 'OWNER-RULED' or 'OWNER RULINGS', 'an OWNER ruling', an
-    undated 'owner-ratified', a reference to a dated ruling, 'she declined'.
+    undated 'owner-ratified', a reference to a dated ruling.
     A marker inside a code span, a fenced block, an HTML comment (one line or several), a
     double-quoted, curly-quoted or italic span, strikethrough, or right after a single quote is a
     MENTION, never a ruling. So is a hyphenated compound ('a do-not-re-propose block'). An inch mark
@@ -220,7 +220,7 @@ MARKERS = (
         r"|(?i:\b(?:by|per|on)\s+(?:the\s+)?owner(?:['\u2019]s)?\s+ruling\b)"
         r"|(?i:\bowner[- ](?:ruled|ruling|ratified)\b" + _OPT + _SEP + _DATE + r")"
         r"|(?i:\bowner[- ]declined\b|\bdeclined\s+by\s+the\s+owner\b)"
-        r"|(?i:\buser\s+(?:has\s+)?(?:explicitly\s+)?declined\b|\bhe\s+(?:has\s+)?(?:explicitly\s+)?declined\b)"
+        r"|(?i:\buser\s+(?:has\s+)?(?:explicitly\s+)?declined\b|\b(?:he|she|they)\s+(?:has\s+|have\s+)?(?:explicitly\s+)?declined\b)"
         r"|(?i:\bconfirmed\s+(?:dead\s+)?by\s+the\s+owner\b)"
         r"|\bSHELVED\b[^.;!?]{0,60}?\((?i:owner)\)"
         r"|\bpolicy\s+ADOPTED\b")),
@@ -936,8 +936,8 @@ def _cells(s):
 
 # A summary never stops inside the owner's quotation, or just before the sentence that limits the ruling's
 # scope: cut there, a scoped ruling reads as a general permission. Measured: a ruling's verbatim quote was cut
-# after its first sentence, the second -- 'This is only for severe alcohol dependence ...' -- never printed, and
-# a session applied the ruling to stimulant pages (UPGRADE-QUEUE 2026-09-29). The summary is extended over the
+# after its first sentence, the second -- the one that limited the ruling to one narrow case -- never printed, and
+# a session applied the ruling outside that case (UPGRADE-QUEUE 2026-09-29). The summary is extended over the
 # quote and the scope sentence when that fits the limit; when it cannot, the cut says so in line, inside the
 # limit (a docket line can carry personal data: nothing is ever printed whole).
 CONTINUES = "... [ruling continues -- read the row]"

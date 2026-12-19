@@ -68,6 +68,15 @@ home with no trusted-project entries, so a call never inherits the trust the use
 grants to their projects. Every call is read-only except `ui`, which writes only inside a
 sandbox folder outside any git repo.
 
+**The folder gate.** Codex's read-only sandbox limits writes, not reads, so every call is pointed
+at one project folder, and its `--cwd` is checked first, as given and once links and junctions are
+resolved. A call is refused (exit 3) when its `--cwd` is the home folder, a drive root or not a
+folder at all; when it is a folder whose access list grants nobody but SYSTEM, Administrators and
+OWNER RIGHTS (Windows: Codex's sandbox cannot read it, and such a call once ran and "succeeded"
+with an answer saying the workspace was blocked; make scratch folders with `mktemp -d` or
+`os.makedirs` under Temp, not Python's `tempfile.mkdtemp`); and, for a `ui` call, when it is
+inside any git repo, since Codex never writes in a repo.
+
 ## 2. Reviews
 
 ### 2.1 The review ladder
@@ -96,11 +105,15 @@ Only an unhedged target is sized by the rungs:
    auth, database and state files, declared contracts) and on genuinely unaudited write paths
    (matchers, filing and registration gates, attribution: the logic that decides what gets
    written, filed or matched). Codex is **added** there as a cross-vendor lens when its diversity
-   earns its cost, and **never substituted** for the fleet. Codex takes the sub-contract mass, not
-   the contract surface.
+   earns its 1-3% (roughly what one deep review draws from the weekly meter: a measured median of
+   1 point at xhigh, 3 at ultra), and **never substituted** for the fleet. Codex takes the
+   sub-contract mass, not the contract surface.
 
-Review is never every-commit at any rung: pick the rung by the review axis, not by habit.
-Adjudication stays with Claude, anchored to the bytes.
+Codex is the review rung's external lineage, **not** a `verifierModel` route: a fleet's verifiers
+stay Claude models (prefer a different model from the one that authored the change, and never let
+the authoring model be a write-path decision's sole certifier). The completeness critic stays with
+Claude too. Review is never every-commit at any rung: pick the rung by the review axis, not by
+habit. Adjudication stays with Claude, anchored to the bytes.
 
 ### 2.2 The review kinds
 
@@ -207,7 +220,8 @@ python ~/.claude/codex-ask.py --outcome <call-id> changed|nothing-new --note "<w
 
 `changed` means the user accepted an item or code changed; findings alone are `nothing-new`. The
 call log, not anyone's impression, is the scorecard: `--report` counts calls that changed
-something, per kind, and the calls still unmarked.
+something, per kind, and the calls still unmarked. A kind whose calls rarely change anything gets
+cut back, and the cut is a recorded decision, not a quiet habit change.
 
 ## 3. Builds
 
@@ -224,7 +238,11 @@ or a question to the user mid-build.
 may change ("plus any file the project's commit hook requires for these, each named in your
 report"), the behaviour wanted, the RED and GREEN evidence and mutation rows, the test command,
 the project's house checks and lint list as its own runner prints them (never a hand list), and
-what done means.
+what done means. **A mutation proof is delivered as a committed harness**, in the project's own
+harness folder (the brief names it and a model file) or inside the build's own test file, never
+as a scratch run, and the brief's list of files Codex may change includes that harness. (Measured
+once: two builds in one project proved their guards from a scratch copy and deleted it; each cost
+a second build.)
 
 **The run:**
 
@@ -248,7 +266,8 @@ runs in the worktree; `codex-ask` never applies it. The last line ends `applies=
   one that drove the build. It reads the whole patch before anything runs, proves the new test
   fails on the base for the reason the brief names (an import error or a missing option is not
   that reason) and passes on the build, runs the mutation rows and the project's commit hook on
-  the staged result, and judges the code. One pass is both proof and review.
+  the staged result, and judges the code. One pass is both proof and review. A docs-only build has
+  no test to fail: the checker checks each changed claim against its source instead.
 - **high** (stateful writes, filing or matching decisions, money, sign-ins, attribution, shared
   budgets or guards, anything destructive, and every build that named no risk): the same, plus a
   fresh Claude reviewer with no part in the build, challenging the behaviour and the tests
@@ -256,9 +275,15 @@ runs in the worktree; `codex-ask` never applies it. The last line ends `applies=
 
 Codex's own test runs help it; they are never the proof. **Codex never certifies its own work.**
 
+**The session checks the checker, not the code.** It reads the checker's report, not the diff,
+against what the user asked for: the risk is named right, every stage ran, nothing changed outside
+the files named, and the tree is the branch tip's. It opens the diff only on a doubt, an exception
+or a repair, and never repeats the proof.
+
 **On a failure** the checker says first what failed: the build, the test, the old-code proof, the
 machine, or a failure already present on the base. Only a wrong build goes back to Codex, once,
-with two or three sentences on the cause (the same `--task-id`, so it is attempt 2 of one task).
+with two or three sentences on the cause (the same `--task-id`, so it is attempt 2 of one task),
+and the same checker goes back to the retry. The failing-first proof stays on the original base.
 After that the checker repairs it or it is dropped, and a repair makes the checker its author, so
 the session reads that repair's diff before the landing.
 
@@ -279,8 +304,13 @@ python ~/.claude/codex-ask.py --fix-forward <call-id> none|seen [--note "..."]  
 
 `landed-repaired` needs a note saying what Claude repaired and how serious. The outcome prints a
 `CODEX BUILD SUMMARY` block (model, effort, time, cost, result over every attempt), and the message
-that tells the user a Codex build finished carries it. A build still running at a wrap is never
-stopped: its worktree stays and the queue entry records the call id.
+that tells the user a Codex build finished carries it.
+
+**A build caught by a wrap.** A Codex build still writing is never stopped: its worktree stays. One
+whose patch is back but unchecked is applied, not run, and parked. Either way the queue entry
+records the call id, the machine, the risk, the worktree and the base, and the build is picked up
+on a branch named `codex/<topic>`, never `build/<topic>`: the call's record names the old branch,
+so only the name tells the landing step that Codex wrote it and Claude must check it.
 
 ## 4. Helper jobs
 
@@ -322,9 +352,9 @@ All but `used` need a note. A retry passes the first attempt's id as `--task-id`
 attempt 2 of one task, never a second task.
 
 **A Claude reader says why Codex cannot take the job.** A read-only Claude helper's brief starts
-with `Route: Claude -- <reason>` (a browser or sign-in, a connector, personal data, money or
-keys, checking Codex's own work, the user mid-job, briefing speed, a guard, hook, rulebook or
-skill text, a review-fleet lens, or `Codex refused <call id>`). The shell guard set's
+with `Route: Claude -- <reason>` (a browser or sign-in, a connector, personal data, money, keys,
+secrets or credentials, checking Codex's own work, the user mid-job, briefing speed, a guard,
+hook, rulebook or skill text, a review-fleet lens, a review owed, or `Codex refused <call id>`). The shell guard set's
 `codex-route` card stops a reader dispatch without it, so a reading job with none of those reasons
 goes to the Codex helper instead.
 
@@ -355,7 +385,9 @@ time. The user's own direct use of Codex is never gated; it only moves the same 
   `10% + 50% x the share of the week gone`. The line reads 10% as a week starts, 22.5% after a
   quarter, 35% at mid-week, 47.5% at three quarters and 60% at the end, so work cannot spend the
   week early. At or over 60%: exit 2 (`build-cap`). Under 60% but over the pace line: exit 6
-  (`build-pace`), since the line rises and waiting helps.
+  (`build-pace`), since the line rises and waiting helps. In a burn, the burn's cap replaces
+  **both** lines, the 60% and the pace line, for builds and helper jobs alike; in credits mode
+  neither stops anything, as for every kind.
 - **70% for automatic triggers** (section 2.4).
 
 These are admission thresholds, not hard ceilings: a call can cost more than its reserve, and the
@@ -423,14 +455,19 @@ spend.
   It covers only the project it is set from unless `--machine-wide` and the user's words cover
   more. The cap defaults to 99% (100% only when the user names it); the end defaults to 23:59
   today, or 06:00 when that is more than 18 hours away, and no burn lasts more than 18 hours. In a
-  burn no reserve is held for the incoming call, 4 calls run per project, and max or ultra are
-  allowed without a per-call word. One burn at a time. If the permission layer refuses a burn,
+  burn no reserve is held for the incoming call, 4 calls run per project, the burn's cap replaces
+  both the 60% line and the pace line for builds and helper jobs, and max or ultra are allowed
+  without a per-call word. One burn at a time. If the permission layer refuses a burn,
   the session stops and gives the user the exact command; it never works around it.
   `--burn-clear` ends it early.
 - **Credits mode** (`--burn --credits --until "<at most 24 hours away>" --owner-said "..."`) runs
-  past a full meter on credits the user bought. It starts only on the user's word that credits are
-  loaded, covers the machine, and changes the meter and nothing else: max or ultra still need a
-  per-call word.
+  past a full meter on credits the user bought. It starts only when the user says their credits
+  are loaded or tells you to use them, as an instruction now; a document or an old prompt that
+  mentions credits is not an instruction. It covers every project on the machine and ends by
+  itself at its end time, or with `--burn-clear`. The meter stops no call while it is on, and calls
+  at once are as in a burn (4 per project, 16 on the machine). Effort is the one thing it does not
+  loosen: max or ultra still need the user's words for that call, since credits cost real money.
+  Everything else is as in a burn.
 - **What no mode changes:** the model floor, the read-only sandbox, that nothing from a sweep is
   built before the user's yes, and that Codex never decides what gets written or filed.
 - **Bank resets** (a banked meter reset some plans carry) are the user's, by hand only. No agent
@@ -456,6 +493,14 @@ usage error. `--wait-lock MIN` waits out an exit 6 in line instead of refusing, 
 callers queued.
 
 ## 6. Projects that may hold personal data
+
+**First, whether private code may go to Codex at all.** This setup sends private project code to
+Codex because the user's account has model training on their data turned off. Check that your own
+account does not train on your data before you send it private code; if it does, turn that off or
+keep private projects out of `codex-triggers.json` and out of your prompts. (The separate agent
+home is a different protection: it stops a call inheriting your app's project trust, not
+training.) A read-only Codex call still transmits whatever it reads, so each project's own rules
+still decide what a prompt may carry.
 
 A project that handles sensitive personal data uses Codex like any other; its own rules decide
 what a prompt may carry, and its entry in `~/.claude/codex-triggers.json` isolates it. The example
@@ -567,9 +612,11 @@ Keep prompts minimal. Codex reads the real files; the prompt's job is the task a
 - **The prefixes are fixed in code.** Reviews: `Review. Dont character limit yourself`. UI:
   `Design this. Make it great. Generate any images it needs. Dont character limit yourself`.
   Builds: `Build this. Return the whole change as one unified diff that git apply accepts against
-  the commit named below, then list every command you ran and its result.` Helper jobs: `Help with
-  this. Change no file. Answer first, then your evidence...`. The prompt file holds only the
-  write-up.
+  the commit named below, then list every command you ran and its result. Dont character limit
+  yourself`, then a line `Base commit: <sha>`. Helper jobs: `Help with this. Change no file. Answer
+  first, then your evidence: every source you opened (file and line), every command you ran and its
+  result, and what you could not check. Dont character limit yourself`, then a line naming the task
+  and what it asks. The prompt file holds only the write-up.
 - **The working rule** (until a blind trial reports):
   1. Give the task, the relevant evidence and the real constraints. Never trim facts to save space.
   2. Leave room to find problems with the work and with its stated assumptions. Never tell a

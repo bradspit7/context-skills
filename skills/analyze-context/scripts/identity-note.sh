@@ -174,27 +174,43 @@ case "$SRC" in
       "command line"*)
         # Config the ENVIRONMENT injects: GIT_CONFIG_PARAMETERS (what a parent `git -c` exports)
         # or GIT_CONFIG_COUNT with GIT_CONFIG_KEY_<n> / GIT_CONFIG_VALUE_<n>. Git calls both
-        # "command line", and no config file can override them, so name the variables and say to
-        # fix them where they are exported. GIT_CONFIG_PARAMETERS wins when both set the key
-        # (git 2.53), so it is checked first.
+        # "command line", and no config file can override them, so name the variables and say how
+        # to fix them where they are exported. GIT_CONFIG_PARAMETERS wins when both set the key
+        # (git 2.53), so it is asked first -- and asked of GIT ITSELF, with the counted variables
+        # hidden: its text holds values too, and a search of it took an unrelated value naming the
+        # key (an alias, say) for the key's source.
         LKEY=$(printf '%s' "$KEY" | LC_ALL=C tr 'A-Z' 'a-z')
-        LPAR=$(printf '%s' "${GIT_CONFIG_PARAMETERS:-}" | LC_ALL=C tr 'A-Z' 'a-z')
         ORIGIN=""
-        case "$LPAR" in *"'$LKEY'"*|*"'$LKEY="*) ORIGIN="the GIT_CONFIG_PARAMETERS environment variable" ;; esac
+        if [ -n "${GIT_CONFIG_PARAMETERS:-}" ]; then
+          PO=$(unset GIT_CONFIG_COUNT; git config --show-origin -z --get "$KEY" 2>/dev/null | tr '\0' '\n' | head -n 1)
+          case "$PO" in
+            "command line"*)
+              ORIGIN="the GIT_CONFIG_PARAMETERS environment variable"
+              FIX="unset or correct that variable where it is exported before committing"
+              ;;
+          esac
+        fi
         if [ -z "$ORIGIN" ]; then
           n=${GIT_CONFIG_COUNT:-0}
           case "$n" in ''|*[!0-9]*) n=0 ;; esac
-          i=0
+          i=0; HIT=""
           while [ "$i" -lt "$n" ]; do
             eval "k=\${GIT_CONFIG_KEY_$i:-}"
             # The last matching entry wins in git, so keep looking.
-            [ "$(printf '%s' "$k" | LC_ALL=C tr 'A-Z' 'a-z')" = "$LKEY" ] &&
-              ORIGIN="the GIT_CONFIG_KEY_$i / GIT_CONFIG_VALUE_$i environment variables"
+            [ "$(printf '%s' "$k" | LC_ALL=C tr 'A-Z' 'a-z')" = "$LKEY" ] && HIT=$i
             i=$((i + 1))
           done
+          if [ -n "$HIT" ]; then
+            ORIGIN="the GIT_CONFIG_KEY_$HIT / GIT_CONFIG_VALUE_$HIT environment variables"
+            # Never "unset that variable": with GIT_CONFIG_COUNT still counting the pair, git
+            # refuses to run at all (missing config key/value, exit 128).
+            FIX="correct GIT_CONFIG_VALUE_$HIT where it is exported before committing (unsetting one pair while GIT_CONFIG_COUNT still counts it stops git running: drop the whole set, or renumber and lower the count)"
+          fi
         fi
-        [ -n "$ORIGIN" ] || ORIGIN="the GIT_CONFIG_PARAMETERS or GIT_CONFIG_COUNT environment variables"
-        FIX="unset or correct that variable where it is exported before committing"
+        if [ -z "$ORIGIN" ]; then
+          ORIGIN="the GIT_CONFIG_PARAMETERS or GIT_CONFIG_COUNT environment variables"
+          FIX="correct the value where those variables are exported before committing"
+        fi
         CMDLINE=1
         ;;
       *) ORIGIN=${ORIGIN%:} ;;

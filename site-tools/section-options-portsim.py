@@ -44,7 +44,7 @@ MEASUREMENTS, per width (default 390x844, 1024x900, 1280x900), for each composed
   h2s          every <h2> in --main (default main): id, text, y (px from the PAGE top), screens (y / viewport
                height), inSection, visible
   callback     the Request a Callback link among the VISIBLE matches of --callback-selector (default
-               a[href$="#request-info"]) inside the option's section (on the reference: inside the elements
+               the project's cta.callback_selector) inside the option's section (on the reference: inside the elements
                the port replaces or removes), picked by its words (section-options-measure.py's CALLBACK_JS: a
                service page's Verify button comes first with the same href), with `rule` and `links` (every visible
                match by its words, y and px into the section)

@@ -86,7 +86,7 @@ Transcripts are per machine: a session run on another machine is not seen.
 | `UPGRADE_LOOP_SKILLS_DIR` | `skills` | the repo's skills folder (conservation-check) |
 | `UPGRADE_LOOP_CARDS_MODULE` | `scripts/guard_cards.py` | the guard-card module, relative to the repo (conservation-check) |
 | `UPGRADE_LOOP_SCRIPTS` | `~/.claude` | where the shared hook modules are loaded from: `hooklib.py`, `guard_cards.py`, `context-nudge.py`, `upgrade-reflection-nudge.py`, `upgrade_bar.py`. Point it at a repo's `scripts/` folder to measure or mutation-test a change before it installs |
-| `TRANSCRIPT_SENSITIVE_PROJECTS` | none | comma-separated folder-name markers of projects that handle sensitive personal data. Their transcripts are read structurally only (usage, tool names, record types), skipped entirely by the guard replay and the build scan, and never quoted |
+| `TRANSCRIPT_SENSITIVE_PROJECTS` | none | comma-separated folder-name markers of projects that handle sensitive personal data. Their transcripts are read structurally only (usage, tool names, record types), skipped entirely by the guard replay and the build scan, and never quoted by the miners that read it (two extractors do not: see below) |
 | `CLAUDE_PROJECTS_PREFIX` | none | the encoded projects-root prefix of a transcript folder name (for example `C--Users-me-code-`), trimmed for display |
 | `SKILL_TRACES_EXCLUDE_SESSIONS` | none | session ids `extract-skill-traces.py` leaves out (the audit session itself) |
 | `CLAUDE_RULE_EVENTS_DIR` | `~/.claude/run/rule-events` | where `rule-loads.py` reads rule-load events |
@@ -94,8 +94,10 @@ Transcripts are per machine: a session run on another machine is not seen.
 | `REWRITE_ORACLE_SHFMT` | the oracle's venv | the `shfmt` binary for `guard-replay.py --rewrite-check` |
 
 Set `TRANSCRIPT_SENSITIVE_PROJECTS` before running any miner on a machine that holds such a project.
-`extract-user-messages.py` and `extract-skill-traces.py` write digests that quote the user into
-`extracts/` and `skill-traces/` beside themselves; `tools/.gitignore` keeps both out of commits.
+Two miners do NOT read it: `extract-user-messages.py` and `extract-skill-traces.py` quote what the user
+typed in every project, sensitive ones included, into `extracts/` and `skill-traces/` beside themselves.
+`tools/.gitignore` keeps both out of commits; keep those digests on the machine and hand them only to a
+helper of the same model, never to an outside model or service.
 
 `guard-replay.py --rewrite-check` checks the commit-trailer card against independent parsers:
 PowerShell's own (`oracle-powershell.ps1`) and mvdan/sh's `shfmt`, from a test-only virtual

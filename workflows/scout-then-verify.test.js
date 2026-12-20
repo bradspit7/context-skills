@@ -182,6 +182,42 @@ chk('a substantive REFUTATION is NOT vacuous either (both verdict directions sur
 chk('the scout gate scores a GOOD verify verdict as vacuous (why a separate predicate exists)',
     isVacuous({ key: 'k', survives: true, final_verdict: 'Real: the line does X.',
                 reasoning: 'Re-derived independently.' }) === true)
+// The verdict word must not stand in for the reasoning. The gate once judged final_verdict and
+// reasoning JOINED, so a one-word verdict over empty reasoning cleared the length floor and became
+// a SURVIVOR: the silent direction, a finding certified real with nothing behind it.
+chk('a bare verdict word over EMPTY reasoning is vacuous  <-- was RED (became a survivor)',
+    verifyIsVacuous({ survives: true, final_verdict: 'Confirmed', reasoning: '' }) === true)
+chk('a long verdict over whitespace-only reasoning is vacuous  <-- was RED',
+    verifyIsVacuous({ survives: false,
+                      final_verdict: 'Refuted: the cited guard already covers this path.',
+                      reasoning: '   ' }) === true)
+chk('the length floor still applies to the reasoning on its own',
+    verifyIsVacuous({ survives: true, final_verdict: 'Real: the line does X.', reasoning: 'ok' }) === true)
+// The token test was ASCII-only, so a reasoning written in another script kept only its embedded
+// ASCII words -- here the single word "null", a placeholder -- and a real verdict was thrown out.
+chk('a substantive NON-ENGLISH reasoning is NOT vacuous  <-- was RED',
+    verifyIsVacuous({ survives: true, final_verdict: '確認',
+                      reasoning: 'この関数は空の入力でnullを返す' }) === false)
+chk('an accented-Latin reasoning is NOT vacuous',
+    verifyIsVacuous({ survives: false, final_verdict: 'Réfuté',
+                      reasoning: 'déjà vérifié à la ligne précédente' }) === false)
+// The scout gate tokenizes the same way and had the same hole (same invariant, so same fix).
+chk('scout: substantive NON-ENGLISH evidence is NOT vacuous  <-- was RED',
+    isVacuous({ evidence: 'この関数は空の入力でnullを返す' }) === false)
+chk('scout: all-placeholder junk is still vacuous after the tokenizer change',
+    isVacuous({ evidence: 'foo, bar, baz, xxx, lorem' }) === true)
+// The tokenizer and the placeholder list must agree in every script, or junk outside ASCII reads
+// as a real answer (the first Unicode tokenizer let each of these become a SURVIVOR).
+chk('digits in another script are a placeholder, as ASCII digits are (Arabic-Indic)',
+    verifyIsVacuous({ survives: true, final_verdict: 'tbd', reasoning: '١٢٣٤٥٦٧٨' }) === true)
+chk('full-width digits are a placeholder',
+    verifyIsVacuous({ survives: true, final_verdict: 'tbd', reasoning: '１２３４５６７８' }) === true)
+chk('bare accent marks with no letter are not a word',
+    verifyIsVacuous({ survives: true, final_verdict: 'tbd', reasoning: '\u0301'.repeat(8) }) === true)
+chk('single non-ASCII letters are placeholders, as single ASCII letters are',
+    verifyIsVacuous({ survives: true, final_verdict: 'tbd', reasoning: 'é ñ ø å ü' }) === true)
+chk('scout: digits in another script are still vacuous evidence',
+    isVacuous({ evidence: '١٢٣٤٥٦٧٨' }) === true)
 
 // ---- SHORT_CITATION must admit a Windows drive-letter path -----------------------
 // A bare `C:/repo/file.md:52` previously scored NOT-a-citation, so hasExcerpt returned true,

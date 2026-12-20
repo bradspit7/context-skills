@@ -125,7 +125,7 @@ emit_carry_line() {
   # where a throwaway identity would otherwise surface, so the one line has to be carried by name.
   if [ -n "${IDENTITY_OUT:-}" ]; then
     echo "   Carry the IDENTITY section printed under MACHINE too, verbatim, and fix a throwaway identity in the"
-    echo "   config file it names before the next commit."
+    echo "   config file or environment variable it names before the next commit."
   fi
   # Only when the WORKTREES section named a worktree (or could not check): nothing else the short paths
   # read would surface a stopped build helper's partial work.
@@ -181,7 +181,7 @@ emit_arrival_surface() {
   esac
   if [ -n "${IDENTITY_CLAIM:-}" ]; then
     echo "   The IDENTITY section printed under MACHINE: say on the Do this line that commits would carry the wrong name,"
-    echo "   and fix it in the config file it names before the next commit."
+    echo "   and fix it in the config file or environment variable it names before the next commit."
   fi
   # Only when the WORKTREES section named a worktree (or could not check).
   if [ "${WORKTREE_LINES_N:-0}" != 0 ]; then

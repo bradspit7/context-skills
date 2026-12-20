@@ -120,7 +120,14 @@ SCOUT RESULT: ${JSON.stringify(scout)}`
 // for EVERY agent BY KEY and reject empty results BEFORE they reach the rationed premium phase.
 // Conservative by design: every rejection is logged, so a false-drop is visible, never silent.
 const MIN_EVIDENCE = 8
-const PLACEHOLDER = /^(test|todo|tbd|n\/?a|none|null|example|sample|foo|bar|baz|xxx|placeholder|lorem|[a-z]|\d+)$/i
+const PLACEHOLDER = /^(test|todo|tbd|n\/?a|none|null|example|sample|foo|bar|baz|xxx|placeholder|lorem|\p{L}\p{M}*|\p{N}+)$/iu
+// Word tokens in ANY script. The ASCII-only form kept just the embedded ASCII of a non-English
+// answer (often one word such as "null", itself a placeholder) and threw a real answer out.
+// WORD and PLACEHOLDER must agree on what a token is: a word starts with a LETTER (accent marks
+// alone are not a word), and a run of digits in any script is a placeholder, exactly as ASCII
+// digits are. When they disagreed, eight Arabic-Indic digits, or eight bare accent marks, passed
+// as real reasoning and became a survivor.
+const WORD = /\p{L}[\p{L}\p{M}]*|\p{N}+/gu
 // e.g. x.py:1 — a real terse citation, exempt from the length floor. The optional drive-letter
 // prefix is load-bearing on Windows, and its absence failed in the SILENT direction: `\w` cannot
 // match the `:` in `C:/repo/file.md:52`, so a bare Windows citation scored NOT-a-citation ->
@@ -138,7 +145,7 @@ function isVacuous(r) {
   // spends one premium verifier, and premium spend is already bounded by CAP.
   if (SHORT_CITATION.test(ev)) return false
   if (ev.length < MIN_EVIDENCE) return true
-  const tokens = ev.match(/[A-Za-z]+|\d+/g) || []
+  const tokens = ev.match(WORD) || []
   if (!tokens.length) return true
   if (tokens.every(w => PLACEHOLDER.test(w))) return true   // every token is a placeholder
   return false
@@ -181,12 +188,15 @@ function hasExcerpt(r) {
 //
 // Without this, a schema-valid but EMPTY survives:true became a survivor: the schema constrains
 // only `type`, never minLength, so the premium tier could return nothing and be believed.
+//
+// The REASONING is judged on its own. Joining final_verdict onto it let a one-word verdict over
+// empty reasoning ('Confirmed' + '') clear the floor and become a survivor. A verdict with no
+// reasoning lands in verifyVacuous -- visible, and re-verifiable -- never in survivors.
 function verifyIsVacuous(v) {
   if (!v) return true
-  const t = (String(v.final_verdict == null ? '' : v.final_verdict) + ' ' +
-             String(v.reasoning == null ? '' : v.reasoning)).trim()
+  const t = String(v.reasoning == null ? '' : v.reasoning).trim()
   if (t.length < MIN_EVIDENCE) return true
-  const tok = t.match(/[A-Za-z]+|\d+/g) || []
+  const tok = t.match(WORD) || []
   return tok.length === 0 || tok.every(w => PLACEHOLDER.test(w))
 }
 // --- GATE:END ---

@@ -22,7 +22,8 @@
 #   - or the name, or the email's local part, holds a whole token tmp, temp, test, proof, dummy or
 #     fake (tokens split on non-alphanumerics, any case: tmp-proof matches, contest does not).
 # Then one section with one line: where it is set (the config file, via git config --show-origin,
-# with the key when it is not user.*; or the environment variable) and how many unpushed commits
+# with the key when it is not user.*; the environment variable; or the GIT_CONFIG_PARAMETERS /
+# GIT_CONFIG_KEY_<n> variables when the environment injects the config) and how many unpushed commits
 # already carry it. It is a NOTE, never a FINDING: currency-check.sh counts '^FINDING' lines to stop
 # the briefing, and this must not stop anything. No repo, or no identity configured: nothing
 # (history is not the signal -- the config and environment are what author the next commit).
@@ -34,13 +35,18 @@ git rev-parse --git-dir >/dev/null 2>&1 || exit 0
 # this check read an identity the next commit never records (a false NOTE, or a missed one).
 unset GIT_CONFIG
 
-cfg() { git config --get "$1" 2>/dev/null | tr -d '\r'; }
+# Drop only a carriage return that ENDS a line (CRLF output). Git keeps one inside a name or email
+# and trims only the ends, so deleting every \r changed the identity being judged: t\rest@ became
+# test@ (a false NOTE), tmp\ra@ became tmpa@ (a missed one), and the history count read zero.
+nocr() { awk '{ sub(/\r$/, ""); print }'; }
+
+cfg() { git config --get "$1" 2>/dev/null | nocr; }
 
 # git's own answer for ROLE (AUTHOR or COMMITTER): sets IN and IE, or returns 1 when git cannot
 # answer. Output is "Name <email> <time> <zone>", and git has already removed any < > or newline.
 ident() {
   local out
-  out=$(git -c user.useConfigOnly=true var "GIT_${1}_IDENT" 2>/dev/null | tr -d '\r')
+  out=$(git -c user.useConfigOnly=true var "GIT_${1}_IDENT" 2>/dev/null | nocr)
   [ -n "$out" ] || return 1
   out=${out% * *}
   IN=${out% <*}
@@ -165,24 +171,57 @@ case "$SRC" in
         esac
         ;;
       "") ORIGIN="an unknown config source" ;;
+      "command line"*)
+        # Config the ENVIRONMENT injects: GIT_CONFIG_PARAMETERS (what a parent `git -c` exports)
+        # or GIT_CONFIG_COUNT with GIT_CONFIG_KEY_<n> / GIT_CONFIG_VALUE_<n>. Git calls both
+        # "command line", and no config file can override them, so name the variables and say to
+        # fix them where they are exported. GIT_CONFIG_PARAMETERS wins when both set the key
+        # (git 2.53), so it is checked first.
+        LKEY=$(printf '%s' "$KEY" | LC_ALL=C tr 'A-Z' 'a-z')
+        LPAR=$(printf '%s' "${GIT_CONFIG_PARAMETERS:-}" | LC_ALL=C tr 'A-Z' 'a-z')
+        ORIGIN=""
+        case "$LPAR" in *"'$LKEY'"*|*"'$LKEY="*) ORIGIN="the GIT_CONFIG_PARAMETERS environment variable" ;; esac
+        if [ -z "$ORIGIN" ]; then
+          n=${GIT_CONFIG_COUNT:-0}
+          case "$n" in ''|*[!0-9]*) n=0 ;; esac
+          i=0
+          while [ "$i" -lt "$n" ]; do
+            eval "k=\${GIT_CONFIG_KEY_$i:-}"
+            # The last matching entry wins in git, so keep looking.
+            [ "$(printf '%s' "$k" | LC_ALL=C tr 'A-Z' 'a-z')" = "$LKEY" ] &&
+              ORIGIN="the GIT_CONFIG_KEY_$i / GIT_CONFIG_VALUE_$i environment variables"
+            i=$((i + 1))
+          done
+        fi
+        [ -n "$ORIGIN" ] || ORIGIN="the GIT_CONFIG_PARAMETERS or GIT_CONFIG_COUNT environment variables"
+        FIX="unset or correct that variable where it is exported before committing"
+        CMDLINE=1
+        ;;
       *) ORIGIN=${ORIGIN%:} ;;
     esac
-    # Name the key when it is not user.*: a reader looking for user.email would not find it.
-    case "$KEY" in user.*) ;; *) ORIGIN="$ORIGIN ($KEY)" ;; esac
+    # Name the key when it is not user.*, or when the environment injected it: a reader looking for
+    # user.email would not find it.
+    case "$KEY" in
+      user.*) [ -z "${CMDLINE:-}" ] || ORIGIN="$ORIGIN ($KEY)" ;;
+      *) ORIGIN="$ORIGIN ($KEY)" ;;
+    esac
     ;;
 esac
 
 # %ae / %an / %ce / %cn are the RAW fields: the .mailmap-applied forms (%aE / %aN ...) could rewrite
-# exactly the commits being counted.
+# exactly the commits being counted. Only a line-ending \r is dropped, as for the value itself.
 if git rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
-  N=$(git log --format="$FIELD" '@{u}..HEAD' 2>/dev/null | tr -d '\r' | grep -cxF -- "$VAL")
+  N=$(git log --format="$FIELD" '@{u}..HEAD' 2>/dev/null | nocr | grep -cxF -- "$VAL")
   CARRY="${N:-0} unpushed commit(s) carry it"
 else
-  N=$(git log -n 20 --format="$FIELD" HEAD 2>/dev/null | tr -d '\r' | grep -cxF -- "$VAL")
+  N=$(git log -n 20 --format="$FIELD" HEAD 2>/dev/null | nocr | grep -cxF -- "$VAL")
   CARRY="no upstream -- ${N:-0} of the last 20 commits carry it"
 fi
 
+# A kept \r is shown as the two characters \r, so the NOTE stays one line on screen and to a reader.
+show() { printf '%s' "${1//$'\r'/\\r}"; }
+
 echo
 echo "== IDENTITY =="
-echo "NOTE throwaway git identity: ${ID_NAME:-(unset)} <${ID_EMAIL:-(unset)}> set in $ORIGIN -- $CARRY; $FIX, and re-author the unpushed ones if needed"
+echo "NOTE throwaway git identity: $(show "${ID_NAME:-(unset)}") <$(show "${ID_EMAIL:-(unset)}")> set in $ORIGIN -- $CARRY; $FIX, and re-author the unpushed ones if needed"
 exit 0

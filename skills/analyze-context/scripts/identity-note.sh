@@ -65,9 +65,35 @@ resolve() {
   RV=""; RS=""
 }
 
-# The same clean-up git applies before it records a value: drop < > and newlines, trim the ends.
+# The same clean-up git applies before it records a value (ident.c, checked against git 2.53): drop
+# < > and newlines anywhere, then trim "crud" from both ends -- any byte up to a space (control
+# characters and whitespace) and , : ; " ' \ -- but never a period, and never DEL. Trimming only
+# whitespace kept a trailing comma on an address, so a throwaway address that git records
+# without the comma passed unflagged. Byte-wise (LC_ALL=C), as git compares bytes.
+CRUD_CHARS=',:;"'"'"'\'
+DEL_CHAR=$(printf '\177')
+is_crud() {
+  case "$1" in
+    "$DEL_CHAR") return 1 ;;
+    [[:space:]]|[[:cntrl:]]) return 0 ;;
+  esac
+  case "$CRUD_CHARS" in *"$1"*) return 0 ;; esac
+  return 1
+}
 tidy() {
-  printf '%s' "$1" | tr -d '<>\n\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+  local LC_ALL=C v c
+  v=$(printf '%s' "$1" | tr -d '<>\n')
+  while [ -n "$v" ]; do
+    c=${v%"${v#?}"}
+    is_crud "$c" || break
+    v=${v#?}
+  done
+  while [ -n "$v" ]; do
+    c=${v#"${v%?}"}
+    is_crud "$c" || break
+    v=${v%?}
+  done
+  printf '%s' "$v"
 }
 
 # A whole token from the throwaway list, in any case.

@@ -174,7 +174,12 @@ A build started at the wrap is one the user waits for, however it runs.
    earn only a note), tell
    the user one line per disagreement, then record `codex-ask.py --outcome <call-id> changed|nothing-new`.
    In closing mode that line, like any late event, is recorded only: its call id and answer path.
-   A refusal is one line and never blocks the landing. A review that started and gave no usable answer
+   A refusal is one line and never blocks the landing. **A risky change is held to more** (money, keys, sign-ins,
+   database or state files, a declared contract, an unaudited write path): it needs your own review and
+   `codex-ask.py --kind review-deep`, run before the landing (then pass `--no-codex-review`), unless it ships
+   its own tests, mutation checks and a seeded positive, where this review and your own are enough. When Codex
+   refuses, one fresh Claude reviewer told to refute reads it, the user hears that Codex has not seen it, and
+   the user decides before a write-path change goes live. A review that started and gave no usable answer
    owes one Claude reviewer instead: land-build prints `CLAUDE REVIEW OWED` with what to start, keeps the
    debt in a ledger until it is recorded (`land-build.py --claude-review <entry> changed|nothing-new`),
    and `--reviews-owed` lists what is still owed. Pass `--no-codex-review` only for a trivial or mechanical diff, a diff
